@@ -163,12 +163,7 @@ header = map('tabs', map('T', map('vars', {'x'}, 'toff', map( ...
     'x', map('i', 'i:1', 'l', 'l:1', 't', 'scale(2)')))));
 m = recon.openMeld(build_meld(header, {[1 2]}));
 t = m.table('T');
-lastwarn('');
-state = warning('off', 'recon:transform:invalid');
-values = t.data('x');
-warning(state);
-[~, id] = lastwarn();
-expect_same(id, 'recon:transform:invalid');
+values = expect_warning(@() t.data('x'), 'recon:transform:invalid');
 expect_same(values, [1; 2]);
 end
 

@@ -23,7 +23,8 @@ n = numel(b);
 nt = numel(names);
 no = numel(onames);
 
-% Entry boundaries: a 4-byte big-endian length, then that many bytes
+% Entry boundaries: a 4-byte big-endian length, then that many bytes. The loop is over runs
+% of entries of one length, not over entries.
 starts = zeros(1, 1024);
 lens = zeros(1, 1024);
 e = 0;
@@ -40,14 +41,31 @@ while p <= n
         tail = true;
         break
     end
-    e = e + 1;
-    if e > numel(starts)
-        starts(2 * e) = 0;
-        lens(2 * e) = 0;
+    % A run of entries of the same length (a table's rows usually are) is checked at once
+    stride = 4 + len;
+    run = 1;
+    fit = floor((n - p + 1) / stride);   % entries of this length that fit in what is left
+    if fit > 1
+        probe = min(fit, 8);
+        same = lengths_at(b, p + stride * (1:probe - 1)) == len;
+        if all(same) && fit > probe
+            same = lengths_at(b, p + stride * (1:fit - 1)) == len;
+        end
+        miss = find(~same, 1);
+        if isempty(miss)
+            run = 1 + numel(same);
+        else
+            run = miss;
+        end
     end
-    starts(e) = p + 4;
-    lens(e) = len;
-    p = p + 4 + len;
+    if e + run > numel(starts)
+        starts(2 * (e + run)) = 0;
+        lens(2 * (e + run)) = 0;
+    end
+    starts(e + 1:e + run) = p + 4 + stride * (0:run - 1);
+    lens(e + 1:e + run) = len;
+    e = e + run;
+    p = p + stride * run;
 end
 S = starts(1:e);
 L = lens(1:e);
@@ -250,6 +268,12 @@ elseif e > 0
 else
     consumed = 0;
 end
+end
+
+function len = lengths_at(b, q)
+% The 4-byte big-endian lengths starting at each of the positions Q
+len = ((double(b(q)) * 256 + double(b(q + 1))) * 256 + double(b(q + 2))) * 256 ...
+    + double(b(q + 3));
 end
 
 function out = below(list, bad)

@@ -7,11 +7,13 @@ function value = read_json(path)
 %   (uint64 beyond int64), other numbers double (NaN and Infinity as Python writes them), null
 %   [], true and false logical, strings char. jsondecode would round big integers and merge
 %   arrays into matrices and structs.
-fid = fopen(path, 'r', 'n', 'UTF-8');
+fid = fopen(path, 'r');
 if fid < 0
     error('tests:json', 'Cannot open %s', path);
 end
-text = fread(fid, Inf, '*char')';
+% Bytes, decoded as the readers decode strings (MATLAB's fread '*char' garbles characters
+% outside the BMP)
+text = recon.internal.utf8_decode(reshape(fread(fid, Inf, '*uint8'), 1, []));
 fclose(fid);
 tokens = regexp(text, ['"(?:[^"\\]|\\.)*"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?' ...
     '|NaN|-?Infinity|true|false|null|[\[\]{},:]'], 'match');

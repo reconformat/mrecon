@@ -112,12 +112,7 @@ function truncated_tail()
 % 9.1: the complete rows, reported but not thrown
 bytes = build_wall(header(), {map('T', {0, 1}), map('T', {1, 2})});
 for cut = [1 2 5 9]
-    lastwarn('');
-    state = warning('off', 'recon:wall:truncated');
-    w = recon.openWall(bytes(1:end - cut));
-    warning(state);
-    [~, id] = lastwarn();
-    expect_same(id, 'recon:wall:truncated');
+    w = expect_warning(@() recon.openWall(bytes(1:end - cut)), 'recon:wall:truncated');
     expect_same(w.Truncated, true);
     expect_same(w.Corrupt, false);
     expect_same(w.table('T').data('time'), 0);
@@ -128,9 +123,7 @@ function corrupt_entry()
 % 9.2: an entry that cannot be decoded stops reading there; later entries are not read
 bad = uint8([129 161 84 146 203]);  % {"T": [float 32 cut short ...
 bytes = build_wall(header(), {map('T', {0, 1}), map('o', map('a', 1)), bad, map('T', {1, 2})});
-state = warning('off', 'recon:wall:corrupt');
-w = recon.openWall(bytes);
-warning(state);
+w = expect_warning(@() recon.openWall(bytes), 'recon:wall:corrupt');
 expect_same(w.Truncated, true);
 expect_same(w.Corrupt, true);
 expect_same(w.table('T').data('time'), 0);

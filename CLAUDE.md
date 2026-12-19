@@ -49,20 +49,23 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   `aliasOf`, `RowCount`), `WallObject`. `recon.open` picks by identifier. `data` gives N-by-1
   columns: double when a double holds every value exactly, int64/uint64 beyond 2^53, logical,
   else cell (`+internal/present_column`). Invalid transforms warn once and read untransformed.
-- `+internal/parse_wall.m`: one loop over entry lengths, then everything vectorised: entries
+- `+internal/parse_wall.m`: one loop over runs of equal-length entries (a run is checked at
+  once, so a table's rows cost one iteration), then everything vectorised: entries
   whose shape is `{str: [scalars]}` are matched to declared names by comparing key bytes, the
   k-th value of every row of a table is located in one step (`scalar_sizes` at those
   positions), and each column converted at once (`convert_scalars`, shared with
   `unpack_column`). Other entries (nested values, several keys, undeclared names) are decoded
   one at a time and merged by entry order. The first entry that fails stops reading (9.2): no
-  rows from it or after it. 20 000 rows × 20 doubles: 1.4 s in Octave.
+  rows from it or after it. 100 000 rows × 20 doubles: 1.1 s in Octave. An empty column
+  is `zeros(0, 1)` whatever it decoded as.
 - `toolbox/+recon/+internal/utf8_decode.m`: invalid UTF-8 becomes U+FFFD per maximal subpart,
   as Python's "replace" (Octave's `native2unicode` throws on it instead).
 - `tests/`: `test_conformance.m` runs every recon-spec fixture (one case each, `check_fixture`:
   `read_json` keeps 64-bit integers exact, `canonical` builds the fixtures' canonical form,
   `expect_canonical` compares as `tools/compare.py` does); `build_wall`/`build_meld` write test
   files (placeholders `'i:K'`/`'l:K'` for block K), `CountingSource` counts reads, `map(k, v, ...)`
-  makes a Map. `run_tests.m` (MATLAB or Octave; returns the failure count; `run_tests('installed')`
+  makes a Map, `expect_warning(fn, id)` (turns the warning on and captures it with `evalc`:
+  a warning that is off sets no `lastwarn` in MATLAB or Octave 8). `run_tests.m` (MATLAB or Octave; returns the failure count; `run_tests('installed')`
   uses an installed package; `'filter', TEXT`), `list_tests.m`, `MreconTests.m` (matlab.unittest
   bridge: one parameterised test per case). Each `test_*.m` is a function returning a cell of
   handles to its local functions, a form both run. Helpers: `expect_same` (class, size and

@@ -6,6 +6,7 @@ function out = present_column(values, t)
 %     int64 or uint64   integers beyond 2^53, kept exact
 %     logical    booleans
 %     cell       anything else
+%   An empty column is zeros(0, 1).
 %
 %   See also recon.transform.apply.
 
@@ -14,6 +15,9 @@ function out = present_column(values, t)
 
 out = recon.transform.apply(t, values);
 out = reshape(out, [], 1);
+if isempty(out) && iscell(out)
+    out = zeros(0, 1);   % an empty column is the same whatever it was decoded as
+end
 if isa(out, 'single')
     out = double(out);
 elseif isinteger(out)
