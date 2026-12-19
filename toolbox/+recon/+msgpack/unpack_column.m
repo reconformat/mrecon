@@ -46,7 +46,7 @@ if wc > 1 && c ~= 192
     last = p + wc * (len - 1);
     if last + wc - 1 <= n && all(b(p:wc:last) == c)
         starts = p:wc:last;
-        values = convert(b, starts, repmat(c, 1, len));
+        values = recon.internal.convert_scalars(b, starts, repmat(c, 1, len));
         if ~iscell(values)
             next = last + wc;
             return
@@ -64,7 +64,7 @@ if all(inside) && all(sizes > 0)
     if q - 1 > n
         error('recon:msgpack:truncated', 'The msgpack data ends early, at byte %d', n + 1);
     end
-    values = convert(b, starts, b(starts));
+    values = recon.internal.convert_scalars(b, starts, b(starts));
     if ~iscell(values)
         next = q;
         return
@@ -137,96 +137,4 @@ if isempty(table)
     table(209:212) = [2 3 5 9];   % int 8-64
 end
 w = table;
-end
-
-function values = convert(b, starts, m)
-% Converts scalars of known starts and first bytes, or returns {} if they do not form one
-% typed vector (the caller then decodes one value at a time)
-len = numel(starts);
-isbool = m == 194 | m == 195;
-if any(m == 192)
-    values = {};
-    return
-end
-if any(isbool)
-    if all(isbool)
-        values = m == 195;
-    else
-        values = {};
-    end
-    return
-end
-isfloat = m == 202 | m == 203;
-if all(m == 202)
-    values = payload(b, starts, 5, 'single');
-    return
-end
-if any(isfloat)
-    values = zeros(1, len);
-else
-    values = zeros(1, len, 'int64');
-end
-big = [];
-for f = unique(m)
-    idx = m == f;
-    switch double(f)
-        case 202
-            v = double(payload(b, starts(idx), 5, 'single'));
-        case 203
-            v = payload(b, starts(idx), 9, 'double');
-        case 204
-            v = int64(b(starts(idx) + 1));
-        case 205
-            v = int64(payload(b, starts(idx), 3, 'uint16'));
-        case 206
-            v = int64(payload(b, starts(idx), 5, 'uint32'));
-        case 207
-            u = payload(b, starts(idx), 9, 'uint64');
-            if any(bitshift(u, -63) ~= 0)
-                big = idx;
-                bigvalues = u;
-                continue
-            end
-            v = int64(u);
-        case 208
-            v = int64(payload(b, starts(idx), 2, 'int8'));
-        case 209
-            v = int64(payload(b, starts(idx), 3, 'int16'));
-        case 210
-            v = int64(payload(b, starts(idx), 5, 'int32'));
-        case 211
-            v = payload(b, starts(idx), 9, 'int64');
-        otherwise
-            % fixints: 0-127 and 224-255 (-32 to -1)
-            x = double(f);
-            v = int64(x - 256 * (x >= 224));
-    end
-    if isa(values, 'double')
-        values(idx) = double(v);
-    else
-        values(idx) = v;
-    end
-end
-if ~isempty(big)
-    if isa(values, 'double')
-        values(big) = double(bigvalues);
-    elseif any(values(~big) < 0)
-        values = {};
-    else
-        u = uint64(values);
-        u(big) = bigvalues;
-        values = u;
-    end
-end
-end
-
-function v = payload(b, starts, size, cls)
-% The big-endian payloads after the first byte of each element, converted at once
-k = size - 1;
-if k == 1
-    v = typecast(b(starts + 1), cls);
-    return
-end
-idx = bsxfun(@plus, starts(:), 1:k)';
-v = swapbytes(typecast(reshape(b(idx), 1, []), cls));
 end

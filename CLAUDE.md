@@ -26,7 +26,8 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   row vector, see Performance), `encode` (`double` always float 64, `uint8` always bin, integer
   scalars smallest format, integer vectors fixint or int 64), `Map` (handle class; keys in file
   order; a repeated key keeps its first position and last value, as pyrecon's dict; a
-  `containers.Map` index built on the first lookup in a map of more than 16 keys).
+  `containers.Map` index built on the first lookup in a map of more than 20,000 keys: below that
+  `strcmp` over the keys is faster in Octave, whose `containers.Map` is M-code).
 - `toolbox/+recon/+source/`: `File` (opens, seeks and reads per call: nothing stays open),
   `Memory`, `Url` (Range requests through `webread`, which in neither MATLAB nor Octave gives
   the status: more bytes than asked = the server ignored Range, keep the whole file; a short
@@ -36,9 +37,32 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
 - `toolbox/+recon/+transform/`: `parse` (grammar of CLARIFICATIONS 8.1 by regexp after removing
   U+0020, `str2double` is locale-independent), `apply` (8.2; integers negate into int64 exactly,
   else doubles), `to_text` (shortest of %.15g-%.17g that reads back).
+- Readers (M3): `openMeld` → `MeldReader` (`Metadata`, `Compressed`, `TableNames`,
+  `ObjectNames`, `table`, `object`, `tableOf`, `clearCache`), `MeldTable` (`Variables`, `has`,
+  `variableMetadata`, `transform`, `isAvailable`, `data`, `numbers`, `columns`), `MeldObject`
+  (`fields`). The header is read in one 64 KiB read (a second if bigger); each block is read when
+  asked for; `columns` reads blocks within 16 KiB of each other in one read. Decoded columns are
+  cached untransformed by `offset:length` (aliases share their signal's block), bounded by
+  `CacheBytes` (64 MiB). `i`/`l` not unsigned integers → missing (6.4, `recon:data:missing`);
+  compressed → `recon:data:compressed` on data (D9). `openWall` → `Wall` (`Truncated`,
+  `Corrupt`, `refresh` for growing files), `WallTable` (as MeldTable plus `Signals`, `Aliases`,
+  `aliasOf`, `RowCount`), `WallObject`. `recon.open` picks by identifier. `data` gives N-by-1
+  columns: double when a double holds every value exactly, int64/uint64 beyond 2^53, logical,
+  else cell (`+internal/present_column`). Invalid transforms warn once and read untransformed.
+- `+internal/parse_wall.m`: one loop over entry lengths, then everything vectorised: entries
+  whose shape is `{str: [scalars]}` are matched to declared names by comparing key bytes, the
+  k-th value of every row of a table is located in one step (`scalar_sizes` at those
+  positions), and each column converted at once (`convert_scalars`, shared with
+  `unpack_column`). Other entries (nested values, several keys, undeclared names) are decoded
+  one at a time and merged by entry order. The first entry that fails stops reading (9.2): no
+  rows from it or after it. 20 000 rows × 20 doubles: 1.4 s in Octave.
 - `toolbox/+recon/+internal/utf8_decode.m`: invalid UTF-8 becomes U+FFFD per maximal subpart,
   as Python's "replace" (Octave's `native2unicode` throws on it instead).
-- `tests/`: `run_tests.m` (MATLAB or Octave; returns the failure count; `run_tests('installed')`
+- `tests/`: `test_conformance.m` runs every recon-spec fixture (one case each, `check_fixture`:
+  `read_json` keeps 64-bit integers exact, `canonical` builds the fixtures' canonical form,
+  `expect_canonical` compares as `tools/compare.py` does); `build_wall`/`build_meld` write test
+  files (placeholders `'i:K'`/`'l:K'` for block K), `CountingSource` counts reads, `map(k, v, ...)`
+  makes a Map. `run_tests.m` (MATLAB or Octave; returns the failure count; `run_tests('installed')`
   uses an installed package; `'filter', TEXT`), `list_tests.m`, `MreconTests.m` (matlab.unittest
   bridge: one parameterised test per case). Each `test_*.m` is a function returning a cell of
   handles to its local functions, a form both run. Helpers: `expect_same` (class, size and
@@ -75,7 +99,10 @@ MATLAB is covered by CI only.
 - Every file starts (or, for functions with help text, continues after the help block) with
   `% Copyright (c) 2026 CAE Tech Limited` and `% SPDX-License-Identifier: MIT`.
 - Errors have identifiers `recon:<area>:<what>`; tests check identifiers, not messages.
-- Octave differences met so far: characters are UTF-8 bytes (MATLAB's are UTF-16), double quotes
+- Octave differences met so far: `for k = find(x)` runs once with an empty `k` when `find`
+  gives 0x1 (it does for `ismember` on an empty cell), so loops use `reshape(find(...), 1, [])`;
+  `strcmp('', zeros(1, 0))` is false (decoders make empty strings `''`); no indexing into a call's
+  result (`f(x).get(...)`); characters are UTF-8 bytes (MATLAB's are UTF-16), double quotes
   make char vectors, handle objects have no `==`, an `onCleanup` cannot be `delete`d, and
   `weboptions` has no `ContentType 'binary'`.
 
