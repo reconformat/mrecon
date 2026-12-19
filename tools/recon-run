@@ -1,0 +1,15 @@
+#!/bin/sh
+# recon-run COMMAND ARGS...: runs recon.internal.cli in Octave (or MATLAB when RECON_MATLAB is
+# set) with the toolbox on the path, and exits with its status.
+# Copyright (c) 2026 CAE Tech Limited
+# SPDX-License-Identifier: MIT
+root=$(cd "$(dirname "$0")/.." && pwd)
+quote() { printf "'%s'" "$(printf %s "$1" | sed "s/'/''/g")"; }
+args=$(quote "$1")
+shift
+for a in "$@"; do args="$args, $(quote "$a")"; done
+code="addpath($(quote "$root/toolbox")); exit(recon.internal.cli($args));"
+if [ -n "$RECON_MATLAB" ]; then
+  exec matlab -batch "$code"
+fi
+exec "${OCTAVE:-octave-cli}" --no-gui --quiet --no-init-file --no-window-system --eval "$code"

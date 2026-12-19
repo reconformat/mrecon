@@ -1,0 +1,5 @@
+#!/bin/sh
+# recon-write SCENARIO OUT: writes a recon-spec read/write matrix scenario (matrix/README.md).
+# Copyright (c) 2026 CAE Tech Limited
+# SPDX-License-Identifier: MIT
+exec "$(dirname "$0")/recon-run" write "$@"

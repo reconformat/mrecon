@@ -1,0 +1,6 @@
+#!/bin/sh
+# recon-dump FILE: prints a meld or wall as canonical JSON (recon-spec fixtures/README.md).
+# Runs Octave (octave-cli), or MATLAB when RECON_MATLAB is set.
+# Copyright (c) 2026 CAE Tech Limited
+# SPDX-License-Identifier: MIT
+exec "$(dirname "$0")/recon-run" dump "$@"

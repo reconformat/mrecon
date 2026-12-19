@@ -96,6 +96,12 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   is `zeros(0, 1)` whatever it decoded as.
 - `toolbox/+recon/+internal/utf8_decode.m`: invalid UTF-8 becomes U+FFFD per maximal subpart,
   as Python's "replace" (Octave's `native2unicode` throws on it instead).
+- S3 / M8: `recon.dump` (canonical JSON as UTF-8 bytes; 64-bit integers printed exactly by
+  16-bit limbs, as Octave divides and prints uint64 through doubles), `+internal/write_scenario`
+  (a recon-spec matrix scenario: float32 signals use `'Float32'`, every scenario is supported),
+  `+internal/cli` (exit status), and `tools/recon-dump`, `tools/recon-write` (shell scripts
+  through `tools/recon-run`: octave-cli, `OCTAVE` to choose one, `RECON_MATLAB` for
+  `matlab -batch`). `tests/test_dump.m` dumps every fixture and parses it back.
 - `tests/`: `test_conformance.m` runs every recon-spec fixture (one case each, `check_fixture`:
   `read_json` keeps 64-bit integers exact, `canonical` builds the fixtures' canonical form,
   `expect_canonical` compares as `tools/compare.py` does); `build_wall`/`build_meld` write test

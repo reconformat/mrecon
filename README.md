@@ -141,6 +141,18 @@ msgpack values become MATLAB values as follows: nil `[]`, booleans `logical`, in
 `ext` values are refused: recon defines none. `encode` writes them back the same way: `double`
 is always float 64, `uint8` is always bin, structs and `containers.Map` are maps.
 
+## Canonical JSON and the read/write matrix
+
+`recon.dump(FILE)` prints a wall or meld as the canonical JSON of recon-spec's conformance
+fixtures (`bytes = recon.dump(FILE)` returns it as UTF-8). Two shell scripts run it, and the
+scenario writer of recon-spec's read/write matrix, in Octave (or MATLAB when `RECON_MATLAB` is
+set), so recon-spec's tools can drive mrecon like the other implementations:
+
+```sh
+python ../recon-spec/tools/check.py tools/recon-dump      # every conformance fixture
+tools/recon-write SCENARIO.msgpack OUT.wll                # a matrix scenario (matrix/README.md)
+```
+
 ## Tests
 
 The tests are plain function files in `tests/` that both MATLAB and Octave run.
@@ -172,7 +184,8 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
 - M5 MATLAB and Simulink converters: `recon.save`, `recon.toTimetable`, `recon.toDataset`. Done.
 - M6 Octave converters: matrices and `.mat` files through `recon.save`, `recon.toStruct`,
   `recon.toMatrix`. Done.
-- M8 conformance and release.
+- M8 conformance and release: `recon.dump` and `tools/recon-dump`, `tools/recon-write` for
+  recon-spec's read/write matrix (S3). Release still to do.
 
 ## Licence
 
