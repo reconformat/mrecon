@@ -1,18 +1,44 @@
-function [tables, fmeta] = collect(x, name)
+function [tables, fmeta] = collect(x, name, time, names)
 %COLLECT  The recon tables in a MATLAB or Octave value (what recon.save writes).
 %   [TABLES, FMETA] = collect(X, NAME). TABLES is a cell of structs with fields name, names (1xN
 %   cell), columns (1xN cell of column vectors or cells), vmeta (1xN cell of recon.msgpack.Map or
 %   []) and tmeta (recon.msgpack.Map or []); FMETA is file metadata ([] for none). X is a
 %   Simulink.SimulationOutput, a Simulink.SimulationData.Dataset, a timeseries, a timetable, a
 %   table, a struct ("structure with time", a struct of vectors, or a struct of any of these, as
-%   load gives), or a cell of these. NAME names the tables when X does not.
+%   load gives), a numeric or logical matrix (a row per sample), or a cell of these. NAME names
+%   the tables when X does not. For a matrix X, TIME (optional) is its time vector and NAMES
+%   (optional) the names of its columns.
 %   Not public API: use recon.save.
 
 % Copyright (c) 2026 CAE Tech Limited
 % SPDX-License-Identifier: MIT
 
 fmeta = [];
-if isa(x, 'Simulink.SimulationOutput')
+if nargin < 3
+    time = [];
+end
+if nargin < 4
+    names = {};
+end
+if ~isempty(names) && ~(is_matrix(x) && ~isempty(x))
+    error('recon:arguments', 'Names are for the columns of a matrix');
+end
+if ~isempty(time)
+    if ~is_matrix(x) || ~(isnumeric(time) || islogical(time)) || ~isvector(time)
+        error('recon:arguments', 'Time is a vector, for the rows of a matrix');
+    end
+    time = reshape(double(time), [], 1);
+    if size(x, 1) ~= numel(time) && size(x, 2) == numel(time)
+        x = x.';   % a column per sample
+    end
+    if size(x, 1) ~= numel(time)
+        error('recon:convert:length', 'The matrix has %d rows, the time %d values', ...
+            size(x, 1), numel(time));
+    end
+end
+if is_matrix(x)
+    tables = {matrix_table(x, name, time, names)};
+elseif isa(x, 'Simulink.SimulationOutput')
     [tables, fmeta] = simulation_output(x);
 else
     tables = tables_of(x, name);
@@ -34,6 +60,8 @@ elseif isstruct(x) && isscalar(x) && isfield(x, 'signals') && isfield(x, 'time')
     tables = structure_with_time(x, name);
 elseif isstruct(x) && isscalar(x)
     tables = struct_tables(x, name);
+elseif is_matrix(x)
+    tables = {matrix_table(x, name, [], {})};
 elseif iscell(x)
     tables = {};
     for k = 1:numel(x)
@@ -401,15 +429,29 @@ end
 % structs of vectors
 
 function tables = struct_tables(s, name)
-% Fields that are vectors (and structs of them) go into tables by length; other fields (time
-% series, timetables, ...) are converted under their own names, as load's struct of variables
+% Fields that are vectors or matrices (a row per sample), and structs of them, go into tables
+% by length; other fields (time series, timetables, ...) are converted under their own names,
+% as load's struct of variables. A field named time, Time or t that is a vector comes first in
+% its table, and a matrix with a column (not a row) per one of its samples is transposed.
 fields = fieldnames(s);
+timeField = '';
+for candidate = {'time', 'Time', 't'}
+    if isfield(s, candidate{1}) && is_vector(s.(candidate{1}))
+        timeField = candidate{1};
+        break
+    end
+end
+n = -1;
+if ~isempty(timeField)
+    n = numel(s.(timeField));
+    fields = [{timeField}; fields(~strcmp(fields, timeField))];
+end
 plain = {};
 tables = {};
 for k = 1:numel(fields)
     v = s.(fields{k});
     if is_plain(v)
-        plain = [plain, plain_leaves(v, fields{k})]; %#ok<AGROW>
+        plain = [plain, plain_leaves(v, fields{k}, n)]; %#ok<AGROW>
     else
         tables = [tables, tables_of(v, fields{k})]; %#ok<AGROW>
     end
@@ -419,9 +461,40 @@ if ~isempty(plain)
 end
 end
 
+function tf = is_matrix(v)
+tf = (isnumeric(v) || islogical(v)) && ~isobject(v) && ndims(v) == 2;
+end
+
+function tf = is_vector(v)
+tf = is_matrix(v) && (isvector(v) || isempty(v));
+end
+
+function t = matrix_table(x, name, time, names)
+% A matrix as a table: its columns, after the time if there is one
+if isvector(x) && isempty(time)
+    x = reshape(x, [], 1);
+end
+leaf = make_leaf(name, [], x, empty_meta());
+if ~isempty(names)
+    names = cellstr(names);
+    if numel(names) ~= numel(leaf.names) || ~isreal(x)
+        error('recon:arguments', '%d names for %d columns', numel(names), size(x, 2));
+    end
+    leaf.names = reshape(names, 1, []);
+elseif numel(leaf.names) == 1 && size(x, 2) == 1
+    leaf.names = {name};
+end
+leaf.time = time;
+if ~isempty(time)
+    leaf.timeUnits = '';
+end
+t = group({leaf}, name, []);
+t = t{1};
+end
+
 function tf = is_plain(v)
 if isnumeric(v) || islogical(v)
-    tf = ~isobject(v) && (isvector(v) || isempty(v));
+    tf = is_matrix(v);
 elseif isstruct(v) && isscalar(v)
     fields = fieldnames(v);
     tf = ~isempty(fields) && ~(isfield(v, 'signals') && isfield(v, 'time'));
@@ -433,15 +506,20 @@ else
 end
 end
 
-function leaves = plain_leaves(v, name)
+function leaves = plain_leaves(v, name, n)
 if isstruct(v)
     leaves = {};
     fields = fieldnames(v);
     for k = 1:numel(fields)
-        leaves = [leaves, plain_leaves(v.(fields{k}), [name '.' fields{k}])]; %#ok<AGROW>
+        leaves = [leaves, plain_leaves(v.(fields{k}), [name '.' fields{k}], n)]; %#ok<AGROW>
     end
-else
+elseif isvector(v) || isempty(v)
     leaves = {make_leaf(name, [], reshape(v, [], 1), empty_meta())};
+else
+    if size(v, 1) ~= n && size(v, 2) == n
+        v = v.';
+    end
+    leaves = {make_leaf(name, [], v, empty_meta())};
 end
 end
 

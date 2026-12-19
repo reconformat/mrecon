@@ -77,6 +77,14 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   `+internal/time_variable` ("time" any case, "t", else first). Octave tests the struct paths
   only; timeseries/timetable/table tests skip in Octave, Simulink tests need Simulink (CI's
   "MATLAB latest on ubuntu-latest" job installs it).
+- M6 (both MATLAB and Octave): a matrix to `recon.save` is a table of columns (`'Time'`,
+  `'Names'`; a matrix with a column per sample is transposed); struct fields may be matrices
+  (a row per sample, NAME[K]), and a vector field `time`/`Time`/`t` comes first and transposes
+  matrices with a column per its sample. A struct variable of the same length as the time joins
+  its table (NAME.FIELD). Back: `toStruct` (fields from `+internal/field_names`: non
+  `[A-Za-z0-9_]` → `_`, leading non-letter or keyword gets `x`, unique `_K`, second output the
+  real names) and `toMatrix` ([values, time, names], numeric only). `names(keep)` of a 1x1 cell
+  is 0x0 in Octave when nothing is kept: reshape to 1x0. v7.3 `.mat` tests run in MATLAB only.
 - `+internal/parse_wall.m`: one loop over runs of equal-length entries (a run is checked at
   once, so a table's rows cost one iteration), then everything vectorised: entries
   whose shape is `{str: [scalars]}` are matched to declared names by comparing key bytes, the
