@@ -17,11 +17,16 @@ function names = save(path, data, varargin)
 %                                    VariableUnits and VariableDescriptions as "units" and "desc"
 %     table                          one table, no time
 %     struct                         a To Workspace "structure with time"; otherwise fields that
-%                                    are vectors go into tables by length (nested structs as
-%                                    NAME.FIELD) and other fields are converted under their own
-%                                    names, so a struct from load works
+%                                    are vectors or matrices (a row per sample; NAME[K] for each
+%                                    column) go into tables by length (nested structs as
+%                                    NAME.FIELD), a vector field named time, Time or t first,
+%                                    and other fields are converted under their own names, so a
+%                                    struct from load works
+%     matrix                         one table: a column per column (NAME[K], or 'Names'),
+%                                    after "time" when 'Time' is given
 %     cell                           each element
-%     a .mat file name               what load gives for it
+%     a .mat file name               what load gives for it (in Octave: v4, v6, v7, and v7.3
+%                                    when Octave has HDF5; not MATLAB objects such as timeseries)
 %   Every table but a table's has a first variable "time" (or the timetable's row-times name).
 %   NAMES = recon.save(...) returns the names of the tables written.
 %
@@ -29,13 +34,17 @@ function names = save(path, data, varargin)
 %     'Format'    'meld' or 'wall' (default: from PATH)
 %     'Name'      the name of tables DATA does not name (default 'data', or the .mat file's)
 %     'Metadata'  file metadata (a struct or map), added to what DATA gives
+%     'Time'      for a matrix DATA: its time vector (a matrix with a column per sample is
+%                 transposed)
+%     'Names'     for a matrix DATA: the names of its columns
 %
-%   See also recon.toTimetable, recon.toDataset, recon.MeldWriter, recon.WallWriter.
+%   See also recon.toStruct, recon.toMatrix, recon.toTimetable, recon.toDataset,
+%   recon.MeldWriter, recon.WallWriter.
 
 % Copyright (c) 2026 CAE Tech Limited
 % SPDX-License-Identifier: MIT
 
-opts = recon.internal.writer_options(varargin, {'Format', 'Name', 'Metadata'});
+opts = recon.internal.writer_options(varargin, {'Format', 'Name', 'Metadata', 'Time', 'Names'});
 path = char(path);
 name = opts.Name;
 if (ischar(data) || isa(data, 'string')) && isscalar(cellstr(data))
@@ -65,7 +74,7 @@ format = lower(char(format));
 if ~any(strcmp(format, {'meld', 'wall'}))
     error('recon:arguments', 'Format is ''meld'' or ''wall''');
 end
-[tables, fmeta] = recon.internal.collect(data, char(name));
+[tables, fmeta] = recon.internal.collect(data, char(name), opts.Time, opts.Names);
 fmeta = merged(fmeta, opts.Metadata);
 if strcmp(format, 'meld')
     write_meld(path, tables, fmeta);

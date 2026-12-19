@@ -96,6 +96,17 @@ tt = recon.toTimetable(r.table('logsout'));
 ds = recon.toDataset(r);               % needs Simulink
 ```
 
+In MATLAB and Octave alike:
+
+```matlab
+recon.save('run.mld', Y, 'Time', t, 'Names', {'x', 'v'});  % a matrix, a row per sample
+recon.save('run.mld', struct('t', t, 'x', x, 'Y', Y));    % vectors and matrices by length
+recon.save('run.wll', 'results.mat');                      % v4, v6, v7 (v7.3 needs HDF5)
+
+[s, names] = recon.toStruct(r.table('run'));  % a field per variable (names made valid)
+[Y, t, names] = recon.toMatrix(r.table('run'));
+```
+
 Signals sampled at the same times share a table, which starts with `time`. Datasets give one
 table per time base (`logsout`, or `logsout_1`, `logsout_2`, ...). Signals are named by element
 name (or block path and port), buses `bus.field`, vector and matrix samples `x[k]` and
@@ -159,7 +170,9 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
 - M3 readers: `recon.openWall`, `recon.openMeld`, `recon.open`; all recon-spec fixtures pass. Done.
 - M4 writers: `recon.WallWriter`, `recon.MeldWriter`, `recon.wall2meld`. Done.
 - M5 MATLAB and Simulink converters: `recon.save`, `recon.toTimetable`, `recon.toDataset`. Done.
-- M6 Octave converters, M8 conformance and release.
+- M6 Octave converters: matrices and `.mat` files through `recon.save`, `recon.toStruct`,
+  `recon.toMatrix`. Done.
+- M8 conformance and release.
 
 ## Licence
 
