@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.mld binary
+*.wll binary
+*.mltbx binary

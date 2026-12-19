@@ -1,0 +1,102 @@
+# Copyright (c) 2026 CAE Tech Limited
+# SPDX-License-Identifier: MIT
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a PR or branch cancels its runs still queued or running.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matlab:
+    name: MATLAB ${{ matrix.release }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # R2022b is the oldest release supported (D11). No macOS: on the free plan its jobs
+        # queue for over half an hour and are then cancelled unstarted.
+        include:
+          - { os: ubuntu-latest, release: R2022b }
+          - { os: ubuntu-latest, release: latest }
+          - { os: windows-latest, release: latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+      - uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('tests'); addpath('toolbox'); results = runtests('MreconTests'); disp(results); assertSuccess(results);
+
+  octave:
+    name: Octave 8 (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Octave
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends octave
+      - name: Test
+        working-directory: tests
+        run: octave-cli --eval "exit(run_tests() > 0)"
+
+  octave-latest:
+    name: Octave 11 (gnuoctave/octave)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: >-
+          docker run --rm --network host -v "$PWD:/w" -w /w/tests
+          gnuoctave/octave:11.3.0 octave-cli --eval "exit(run_tests() > 0)"
+
+  package-matlab:
+    name: MATLAB toolbox (.mltbx)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: matlab-actions/setup-matlab@v3
+        with:
+          release: latest
+      - name: Build, install and test the toolbox
+        uses: matlab-actions/run-command@v3
+        with:
+          command: >-
+            addpath('tools'); file = package_toolbox();
+            restoredefaultpath; matlab.addons.toolbox.installToolbox(file);
+            addpath('tests'); results = runtests('MreconTests'); assertSuccess(results);
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recon-mltbx
+          path: build/*.mltbx
+
+  package-octave:
+    name: Octave package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Octave
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends octave
+      - name: Build, install and test the package
+        run: >-
+          octave-cli --eval "addpath('tools'); file = package_octave();
+          pkg('install', file); pkg('load', 'recon'); rmpath('tools');
+          cd tests; exit(run_tests('installed') > 0)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recon-octave
+          path: build/*.tar.gz
