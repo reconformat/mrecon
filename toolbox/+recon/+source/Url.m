@@ -23,7 +23,8 @@ classdef Url < handle
     % SPDX-License-Identifier: MIT
 
     properties (SetAccess = private)
-        Url
+        % The URL (a property may not share the class's name)
+        Address
         Timeout = 30
         HeaderFields = cell(0, 2)
         % Requests made, for tests and diagnostics
@@ -44,7 +45,7 @@ classdef Url < handle
             if ~ischar(url) || isempty(regexpi(url, '^https?://', 'once'))
                 error('recon:source:url', 'Not an http or https URL: %s', char(url));
             end
-            s.Url = url;
+            s.Address = url;
             if mod(numel(varargin), 2) ~= 0
                 error('recon:source:arguments', 'Options must be name-value pairs');
             end
@@ -133,9 +134,9 @@ classdef Url < handle
             s.Requests = s.Requests + 1;
             if recon.internal.is_octave()
                 % Octave's webread returns the body as characters, one per byte
-                r = webread(s.Url, weboptions(args{:}));
+                r = webread(s.Address, weboptions(args{:}));
             else
-                r = webread(s.Url, weboptions(args{:}, 'ContentType', 'binary'));
+                r = webread(s.Address, weboptions(args{:}, 'ContentType', 'binary'));
             end
             r = reshape(uint8(r), 1, []);
         end

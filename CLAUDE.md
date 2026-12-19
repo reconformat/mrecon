@@ -35,7 +35,7 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   source). All read `(offset, n)` with 0-based offsets, returning fewer bytes only at the end.
 - `toolbox/+recon/+transform/`: `parse` (grammar of CLARIFICATIONS 8.1 by regexp after removing
   U+0020, `str2double` is locale-independent), `apply` (8.2; integers negate into int64 exactly,
-  else doubles), `format` (shortest of %.15g-%.17g that reads back).
+  else doubles), `to_text` (shortest of %.15g-%.17g that reads back).
 - `toolbox/+recon/+internal/utf8_decode.m`: invalid UTF-8 becomes U+FFFD per maximal subpart,
   as Python's "replace" (Octave's `native2unicode` throws on it instead).
 - `tests/`: `run_tests.m` (MATLAB or Octave; returns the failure count; `run_tests('installed')`

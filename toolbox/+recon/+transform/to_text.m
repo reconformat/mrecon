@@ -1,6 +1,6 @@
-function text = format(t)
-%FORMAT  Writes a transform as a string, for writers (CLARIFICATIONS.md 8.1).
-%   TEXT = recon.transform.format(T) returns 'inv', or 'aff(S,O)' with each number in the
+function text = to_text(t)
+%TO_TEXT  Writes a transform as a string, for writers (CLARIFICATIONS.md 8.1).
+%   TEXT = recon.transform.to_text(T) returns 'inv', or 'aff(S,O)' with each number in the
 %   shortest form that reads back as the same double, with '.' whatever the locale. T is a
 %   struct as recon.transform.parse returns. Non-finite numbers raise recon:transform:invalid
 %   (8.1.3). T = [] (no transform) raises it too: a writer omits the key instead (8.1.4).

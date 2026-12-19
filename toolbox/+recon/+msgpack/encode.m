@@ -77,12 +77,13 @@ elseif iscell(v)
     b = [arrhdr(numel(v)), parts{:}];
 elseif isstruct(v)
     if isscalar(v)
+        % (not "values": that name would hide values() for containers.Map below)
         names = fieldnames(v);
-        values = cell(1, numel(names));
+        fields = cell(1, numel(names));
         for k = 1:numel(names)
-            values{k} = v.(names{k});
+            fields{k} = v.(names{k});
         end
-        b = map(names, values);
+        b = map(names, fields);
     else
         vec(v);
         parts = cell(1, numel(v));
@@ -169,12 +170,12 @@ else
 end
 end
 
-function b = map(keys, values)
-n = numel(keys);
+function b = map(ks, vs)
+n = numel(ks);
 parts = cell(1, 2 * n);
 for k = 1:n
-    parts{2 * k - 1} = enc(keys{k});
-    parts{2 * k} = enc(values{k});
+    parts{2 * k - 1} = enc(ks{k});
+    parts{2 * k} = enc(vs{k});
 end
 b = [maphdr(n), parts{:}];
 end

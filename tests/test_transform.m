@@ -100,17 +100,17 @@ expect_same(recon.transform.apply(recon.transform.parse('inv'), values), ...
 end
 
 function format_round_trips()
-expect_same(recon.transform.format(struct('kind', 'inv')), 'inv');
+expect_same(recon.transform.to_text(struct('kind', 'inv')), 'inv');
 cases = [0.1, 2; -3, 1e21; 5e-7, -0.25; pi, -exp(1); 1/3, 0; 123456789012, -1e-300];
 for k = 1:size(cases, 1)
     t = struct('kind', 'aff', 'scale', cases(k, 1), 'offset', cases(k, 2));
-    text = recon.transform.format(t);
+    text = recon.transform.to_text(t);
     expect_same(recon.transform.parse(text), t, text);
 end
-expect_same(recon.transform.format(struct('kind', 'aff', 'scale', 0.1, 'offset', 2)), 'aff(0.1,2)');
-expect_error(@() recon.transform.format(struct('kind', 'aff', 'scale', Inf, 'offset', 0)), ...
+expect_same(recon.transform.to_text(struct('kind', 'aff', 'scale', 0.1, 'offset', 2)), 'aff(0.1,2)');
+expect_error(@() recon.transform.to_text(struct('kind', 'aff', 'scale', Inf, 'offset', 0)), ...
     'recon:transform:invalid');
-expect_error(@() recon.transform.format(struct('kind', 'aff', 'scale', 1, 'offset', NaN)), ...
+expect_error(@() recon.transform.to_text(struct('kind', 'aff', 'scale', 1, 'offset', NaN)), ...
     'recon:transform:invalid');
-expect_error(@() recon.transform.format([]), 'recon:transform:invalid');
+expect_error(@() recon.transform.to_text([]), 'recon:transform:invalid');
 end

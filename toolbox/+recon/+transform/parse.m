@@ -8,7 +8,7 @@ function t = parse(text)
 %   (8.1.2). Anything else raises recon:transform:invalid: a reader should report it and either
 %   return the base values untransformed or refuse that variable alone (8.3).
 %
-%   See also recon.transform.apply, recon.transform.format.
+%   See also recon.transform.apply, recon.transform.to_text.
 
 % Copyright (c) 2026 CAE Tech Limited
 % SPDX-License-Identifier: MIT
