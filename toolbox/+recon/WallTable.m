@@ -152,6 +152,20 @@ classdef WallTable < handle
     end
 
     methods (Hidden)
+        function values = raw(t, signal)
+            % A signal's values as stored: untransformed, typed as decoded (int64 stays int64,
+            % float 32 single), as one row
+            k = find(strcmp(char(signal), t.Signals), 1);
+            if isempty(t.Joined{k}) && ~isempty(t.Parts{k})
+                t.Joined{k} = recon.internal.concat_columns(t.Parts{k});
+                t.Parts{k} = {t.Joined{k}};
+            end
+            values = t.Joined{k};
+            if isempty(values)
+                values = zeros(1, 0);
+            end
+        end
+
         function added = append(t, columns)
             % Adds the pieces of each signal from one read of the file
             added = 0;
