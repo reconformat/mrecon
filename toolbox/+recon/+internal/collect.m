@@ -367,7 +367,7 @@ if ~(isnumeric(v) || islogical(v) || iscell(v))
 end
 n = size(v, 1);
 v = reshape(v, n, []);
-if ~isreal(v)
+if ~iscell(v) && ~isreal(v)
     [cols, names] = split(real(v), name, size(v, 2));
     [ci, ni] = split(imag(v), [name '.im'], size(v, 2));
     names = strcat(names, '.re');
