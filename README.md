@@ -51,6 +51,37 @@ error. A meld variable whose data was never written (an interrupted writer) repo
 (names and metadata) is readable but the data is refused with `recon:data:compressed`, since
 MATLAB and Octave have no bzip2 decoder; convert them with pyrecon or tsrecon.
 
+## Writing
+
+```matlab
+w = recon.WallWriter('run.wll');
+t = w.addTable('run');
+t.addSignal('time');
+t.addSignal('x', 'Metadata', struct('units', 'm'));
+t.addAlias('minus_x', 'x', 'Transform', 'inv');    % or 'aff(scale,offset)'
+w.finalize();                                      % writes the header
+t.addRow([0 1.5]);                                 % or a cell, or a struct by signal name
+t.addRows([0.1 1.6; 0.2 1.7]);                     % a matrix: encoded at once
+w.close();                                         % (readable throughout: see refresh)
+
+m = recon.MeldWriter('run.mld');
+t = m.addTable('run');
+t.addSignal('time');
+t.addSignal('x');
+m.finalize();
+t.write('time', 0:0.1:1);
+t.write('x', sin(0:0.1:1));
+m.close();
+
+recon.wall2meld('run.wll', 'run2.mld');
+```
+
+`double` is written as float 64, integer classes as integers (`uint8` too, not as binary),
+`logical` as booleans, `char` as strings, `[]` as nil. `single` is widened to float 64 unless
+the signal was declared with `'Float32', true`. A meld's header is written with 9-byte
+placeholders and rewritten in place at `close`, so an interrupted file reads as missing data;
+`close` refuses a file with signals never written unless `'AllowMissing', true`.
+
 ## Lower levels
 
 ```matlab
@@ -105,8 +136,8 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
 - M1 scaffold: the `recon` namespace, tests for MATLAB and Octave, CI, packaging. Done.
 - M2 msgpack, byte sources (file, memory, URL with Range requests) and transforms. Done.
 - M3 readers: `recon.openWall`, `recon.openMeld`, `recon.open`; all recon-spec fixtures pass. Done.
-- M4 writers and wall2meld, M5 MATLAB and Simulink converters, M6 Octave
-  converters, M8 conformance and release.
+- M4 writers: `recon.WallWriter`, `recon.MeldWriter`, `recon.wall2meld`. Done.
+- M5 MATLAB and Simulink converters, M6 Octave converters, M8 conformance and release.
 
 ## Licence
 

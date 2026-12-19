@@ -49,6 +49,21 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   `aliasOf`, `RowCount`), `WallObject`. `recon.open` picks by identifier. `data` gives N-by-1
   columns: double when a double holds every value exactly, int64/uint64 beyond 2^53, logical,
   else cell (`+internal/present_column`). Invalid transforms warn once and read untransformed.
+- Writers (M4), as tsrecon's: declare (`addTable`, `addSignal(name, 'Metadata', m, 'Float32',
+  tf)`, `addAlias(name, of, 'Transform', t)`, `addObject`), `finalize` (writes the header), data,
+  `close`. Shared declarations in `+internal/TableDefinition.m` (one namespace for tables and
+  objects, 4.1; aliases of signals only, 5.2.1; transforms checked, 8.1; `prepare`: single →
+  double unless `Float32`, uint8 → uint16 so it is not bin). `WallWriter`: entries buffered to
+  `FlushBytes` (64 KiB), each flush opens the file to append and closes it (MATLAB has no
+  `fflush`), so readers see every flushed row; `addRow` (vector, cell or struct; numeric rows go
+  through `addRows`), `addRows` (a matrix encoded with one typecast when all columns share a
+  format); a refused row leaves nothing. `MeldWriter`: header built from parts with `i`/`l` as
+  9-byte `fixstr "????????"` placeholders, rewritten at `close` as 9-byte uint 64s (same length,
+  no padding); `write(signal, values)` once per signal, one length per table (5.3.4), a
+  one-value column still an array; aliases share their signal's block with `t`; `close` refuses
+  unwritten data unless `'AllowMissing', true`. `wall2meld(wall, path)` keeps stored types
+  (`WallTable.raw`: int64 stays integer, single stays float 32) and leaves out, with a warning,
+  aliases it cannot store. fmeta/tmeta/vmeta (and meld `comp: false`) are always written.
 - `+internal/parse_wall.m`: one loop over runs of equal-length entries (a run is checked at
   once, so a table's rows cost one iteration), then everything vectorised: entries
   whose shape is `{str: [scalars]}` are matched to declared names by comparing key bytes, the
@@ -64,7 +79,8 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   `read_json` keeps 64-bit integers exact, `canonical` builds the fixtures' canonical form,
   `expect_canonical` compares as `tools/compare.py` does); `build_wall`/`build_meld` write test
   files (placeholders `'i:K'`/`'l:K'` for block K), `CountingSource` counts reads, `map(k, v, ...)`
-  makes a Map, `expect_warning(fn, id)` (turns the warning on and captures it with `evalc`:
+  makes a Map, `test_writers.m` rewrites every fixture with the writers (walls also through
+  `wall2meld`) and compares with expected.json, `expect_warning(fn, id)` (turns the warning on and captures it with `evalc`:
   a warning that is off sets no `lastwarn` in MATLAB or Octave 8). `run_tests.m` (MATLAB or Octave; returns the failure count; `run_tests('installed')`
   uses an installed package; `'filter', TEXT`), `list_tests.m`, `MreconTests.m` (matlab.unittest
   bridge: one parameterised test per case). Each `test_*.m` is a function returning a cell of

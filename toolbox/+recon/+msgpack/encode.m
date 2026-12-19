@@ -26,7 +26,7 @@ bytes = enc(value);
 end
 
 function b = enc(v)
-if isa(v, 'double') && isequal(size(v), [0 0])
+if isa(v, 'double') && size(v, 1) == 0 && size(v, 2) == 0 && ndims(v) == 2
     b = uint8(192);
 elseif ischar(v)
     if ~isempty(v) && size(v, 1) ~= 1
@@ -113,13 +113,19 @@ end
 
 function b = be(x)
 % Big-endian bytes of each element, as one row
-b = typecast(swapbytes(reshape(x, 1, [])), 'uint8');
+if isscalar(x)
+    b = typecast(x, 'uint8');
+    b = b(end:-1:1);   % little-endian, as every MATLAB and Octave platform is (swapbytes
+                       % is an M-file in Octave: slow for one value)
+else
+    b = typecast(swapbytes(reshape(x, 1, [])), 'uint8');
+end
 end
 
 function b = str(s)
 if isempty(s)
     data = uint8([]);
-elseif all(s < 128)
+elseif all(double(s) < 128)   % (s < 128 on chars sets lastwarn in Octave)
     data = uint8(s);
 elseif recon.internal.is_octave()
     data = uint8(s); % Octave characters are UTF-8 bytes already
