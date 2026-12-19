@@ -37,14 +37,22 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
 - `toolbox/+recon/+transform/`: `parse` (grammar of CLARIFICATIONS 8.1 by regexp after removing
   U+0020, `str2double` is locale-independent), `apply` (8.2; integers negate into int64 exactly,
   else doubles), `to_text` (shortest of %.15g-%.17g that reads back).
-- Readers (M3): `openMeld` → `MeldReader` (`Metadata`, `Compressed`, `TableNames`,
+- Readers (M3): `openMeld` → `MeldReader` (`Metadata`, `Codec`, `Compressed`, `TableNames`,
   `ObjectNames`, `table`, `object`, `tableOf`, `clearCache`), `MeldTable` (`Variables`, `has`,
   `variableMetadata`, `transform`, `isAvailable`, `data`, `numbers`, `columns`), `MeldObject`
   (`fields`). The header is read in one 64 KiB read (a second if bigger); each block is read when
   asked for; `columns` reads blocks within 16 KiB of each other in one read. Decoded columns are
-  cached untransformed by `offset:length` (aliases share their signal's block), bounded by
-  `CacheBytes` (64 MiB). `i`/`l` not unsigned integers → missing (6.4, `recon:data:missing`);
-  compressed → `recon:data:compressed` on data (D9). `openWall` → `Wall` (`Truncated`,
+  cached untransformed by `offset:length:filter` (aliases share their signal's block), bounded
+  by `CacheBytes` (64 MiB, counted in decompressed bytes). `i`/`l` not unsigned integers →
+  missing (6.4, `recon:data:missing`). Codecs (M9, CLARIFICATIONS 7): `Codec` is `'none'`
+  (comp absent/nil/false), `'bzip2'` (true: data → `recon:data:compressed`, D9 kept by D12),
+  `'gzip'` (read: see Performance), an unknown string as is (`'"none"'` etc. for strings that
+  would collide with these names) or `'?'` for any other value; unknown → data and object
+  fields raise `recon:data:codec`, the header opens (7.5). `comp: 1` is not bzip2 (`islogical`
+  is checked, not `isequal`). `Compressed` = `Codec` is not `'none'`. `f` in a toff entry:
+  absent → none, `"shuffle"` with a string comp → `+internal/shuffle(bytes, true)` after
+  decompression (one reshape and transpose), anything else → `recon:data:filter` (objects
+  ignore `f`); a shuffled block that is not a column of one float width → `recon:format:column`. `openWall` → `Wall` (`Truncated`,
   `Corrupt`, `refresh` for growing files), `WallTable` (as MeldTable plus `Signals`, `Aliases`,
   `aliasOf`, `RowCount`), `WallObject`. `recon.open` picks by identifier. `data` gives N-by-1
   columns: double when a double holds every value exactly, int64/uint64 beyond 2^53, logical,
@@ -61,9 +69,19 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   9-byte `fixstr "????????"` placeholders, rewritten at `close` as 9-byte uint 64s (same length,
   no padding); `write(signal, values)` once per signal, one length per table (5.3.4), a
   one-value column still an array; aliases share their signal's block with `t`; `close` refuses
-  unwritten data unless `'AllowMissing', true`. `wall2meld(wall, path)` keeps stored types
+  unwritten data unless `'AllowMissing', true`. `'Compress', true` (or `'gzip'`; `Codec`
+  property) writes `comp: "gzip"`; `'Shuffle'` (default: on when compressing; refused
+  without) sets `"f": "shuffle"` on non-empty double/single columns (`MeldTableWriter.Filtered`;
+  an alias copies its signal's). Blocks are numbered (`Locations` hold ids, `Places(:, id)` is
+  [offset; length] once written); compressed blocks wait in `Pending` until 16 MiB, then
+  `+internal/gzip_blocks` compresses them together. The header is reserved at `finalize` as if
+  every variable had `f`, and rewritten at `close` possibly shorter, with the length field
+  updated and zero padding (6.2). `wall2meld(wall, path, ...)` and `save` pass
+  `Compress`/`Shuffle` on (`save` refuses them for a wall). bzip2 is never written.
+  `wall2meld` keeps stored types
   (`WallTable.raw`: int64 stays integer, single stays float 32) and leaves out, with a warning,
-  aliases it cannot store. fmeta/tmeta/vmeta (and meld `comp: false`) are always written.
+  aliases it cannot store. fmeta/tmeta/vmeta and meld `comp` (`false` unless compressing)
+  are always written.
 - Converters (M5): `recon.save(path, data)` → `+internal/collect.m` (data → table structs:
   name, names, columns, vmeta, tmeta) → MeldWriter or WallWriter (`.wll` or `'Format'`).
   `collect` turns time series into leaves (name, time or `[]`, columns), groups leaves by
@@ -96,7 +114,7 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   is `zeros(0, 1)` whatever it decoded as.
 - `toolbox/+recon/+internal/utf8_decode.m`: invalid UTF-8 becomes U+FFFD per maximal subpart,
   as Python's "replace" (Octave's `native2unicode` throws on it instead).
-- S3 / M8: `recon.dump` (canonical JSON as UTF-8 bytes; 64-bit integers printed exactly by
+- S3 / M8: `recon.dump` (one `columns` call per table, so one gunzip; canonical JSON as UTF-8 bytes; 64-bit integers printed exactly by
   16-bit limbs, as Octave divides and prints uint64 through doubles), `+internal/write_scenario`
   (a recon-spec matrix scenario: float32 signals use `'Float32'`, every scenario is supported),
   `+internal/cli` (exit status), and `tools/recon-dump`, `tools/recon-write` (shell scripts
@@ -129,7 +147,34 @@ element's start by pointer doubling (`next(i) = i + size(b(i))` for every byte a
 (21 s with a loop). The 929 KB header of `fullRobot.mld` (3,135 variables): 4.7 s in Octave,
 most of it making 11,814 `Map` objects.
 
-`tests/fixtures/` is recon-spec's `fixtures/` (a37d51b). The URL tests use
+gzip (M9, D7: no Java or MEX of our own). Two decoders, benchmarked in Octave 11.3 on Windows:
+(a) the platform's `gunzip` through a temporary folder, (b) an M-code inflate. Reading uses (a)
+with (b) as fallback: `+internal/gunzip_blocks` writes all the members a `columns` call needs
+one after another into one file (`tempname` folder, removed by `onCleanup`), runs one gunzip
+(Octave: `gunzip(folder, parent)`, which runs one `gzip -d -k -f -r` process; MATLAB's is built
+in), and splits the output by each member's ISIZE; sizes that do not add up (a corrupt member,
+or bytes after one, which Java's gunzip ignores) or any failure → (b) per block, which names
+the corrupt block (`recon:data:corrupt`). Batches under 4 KiB compressed skip (a). (a) costs
+0.25-0.4 s per call whatever the size (one process; per-file I/O on Windows is ~4-12 ms, so one
+file, not one per block). (b) `+internal/inflate`: 15-bit window values for every bit of the
+next 64 KiB by `conv`, 32768-entry symbol/length tables built at once, one lookup per code;
+31 KB/s of output for literal-heavy data (float 64 unshuffled), 170 KB/s shuffled, 0.8-1.3 MB/s
+with long matches; 3 ms for a small block. `+internal/crc32` is vectorised (per-byte table
+values joined pairwise by "shift by 2^K bytes" maps, kept persistently). Octave trap: never
+assign `out(a:b) = out(c:d)`: a range index makes a slice sharing `out`, and the assignment
+then copies all of `out` (inflate was quadratic until it used `mod(...)` index vectors).
+fullRobot.mld (2 tables, 5,901 columns, 3,414 blocks of ~600 bytes) rewritten as gzip+shuffle:
+all columns (one `columns` per table) 13.1 s vs 12.6 s uncompressed (14.5 s gzip without
+shuffle); through (b) alone ~25 ms a block. 900 KB columns: (a) 0.35 s, (b) 5.3 s shuffled,
+29 s unshuffled. Writing uses the platform's `gzip` (`+internal/gzip_blocks`, one call over a
+folder of files); blocks under 256 bytes are stored in M-code as a member of one stored deflate
+block, since a file round trip costs ~25 ms on Windows and gzip cannot shrink them (fullRobot's
+2,766 two-value columns: 100 s through files, 18.7 s now, 12.4 s uncompressed). `recon.save` of
+8 x 100,000 doubles: 0.9 s and 4.4 MB gzip+shuffle, 0.12 s and 7.2 MB uncompressed.
+
+`tests/fixtures/` is recon-spec's `fixtures/` (main at 7e7793b; 23 fixtures). `check_fixture`:
+bzip2 (`Codec` `'bzip2'`) header only; gzip read fully; `error` + `data_only` (unknown codec):
+header opens, data and `recon.dump` raise `recon:data:codec`. `tests/test_gzip.m` covers M9. The URL tests use
 `tests/http_server.py` (Range under `/range/`, ignored under `/norange/`) and skip without
 `RECON_TEST_HTTP`.
 

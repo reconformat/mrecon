@@ -47,9 +47,19 @@ otherwise. `numbers` always gives doubles, with nil as NaN.
 A wall that ends in an incomplete entry, as one being written does, is read up to its last
 complete entry: `Truncated` is true and a `recon:wall:truncated` warning is given, never an
 error. A meld variable whose data was never written (an interrupted writer) reports
-`isAvailable` false and `data` raises `recon:data:missing`. Compressed melds (bzip2): the header
-(names and metadata) is readable but the data is refused with `recon:data:compressed`, since
-MATLAB and Octave have no bzip2 decoder; convert them with pyrecon or tsrecon.
+`isAvailable` false and `data` raises `recon:data:missing`.
+
+Compressed melds: `Codec` says how the blocks are stored (`'none'`, `'gzip'`, `'bzip2'`, or an
+unknown codec's name) and `Compressed` is true unless it is `'none'`. gzip melds (`comp: "gzip"`)
+are read in full, the shuffle filter on float columns included. The blocks a `columns` call
+needs are decompressed together by the platform's `gunzip` in one temporary-folder round trip,
+so read many variables with `columns` rather than a `data` call each; small batches (and any
+batch the platform cannot decompress) go through an M-code inflate instead. A block that does
+not decompress raises `recon:data:corrupt`. bzip2 melds (`comp: true`): the header (names and
+metadata) is readable but the data is refused with `recon:data:compressed`, since MATLAB and
+Octave have no bzip2 decoder; convert them with pyrecon or tsrecon. Any other codec, and any
+filter other than `shuffle`, is one no reader knows: the header opens and the data raises
+`recon:data:codec` or `recon:data:filter`.
 
 ## Writing
 
@@ -74,6 +84,9 @@ t.write('x', sin(0:0.1:1));
 m.close();
 
 recon.wall2meld('run.wll', 'run2.mld');
+
+m = recon.MeldWriter('run.mld', 'Compress', true);   % gzip blocks, floats shuffled
+recon.wall2meld('run.wll', 'run3.mld', 'Compress', true, 'Shuffle', false);
 ```
 
 `double` is written as float 64, integer classes as integers (`uint8` too, not as binary),
@@ -81,6 +94,12 @@ recon.wall2meld('run.wll', 'run2.mld');
 the signal was declared with `'Float32', true`. A meld's header is written with 9-byte
 placeholders and rewritten in place at `close`, so an interrupted file reads as missing data;
 `close` refuses a file with signals never written unless `'AllowMissing', true`.
+
+`'Compress', true` (or `'gzip'`) stores every block as a gzip member, compressed by the
+platform's `gzip` through a temporary folder in batches of up to 16 MiB. Float columns are
+stored with the shuffle filter (their bytes split into planes, which compress better) unless
+`'Shuffle', false`. `recon.wall2meld` and `recon.save` (melds only) take both options. bzip2 is
+never written.
 
 ## Converting MATLAB and Simulink results
 
@@ -186,6 +205,8 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
   `recon.toMatrix`. Done.
 - M8 conformance and release: `recon.dump` and `tools/recon-dump`, `tools/recon-write` for
   recon-spec's read/write matrix (S3). Release still to do.
+- M9 gzip (S4): `comp: "gzip"` read and written, the shuffle filter, unknown codecs and
+  filters refused (CLARIFICATIONS.md 7). Done.
 
 ## Licence
 

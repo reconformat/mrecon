@@ -372,7 +372,7 @@ for k = 1:numel(fixtures)
         continue
     end
     r = recon.open(fullfile(root, f.get('file')));
-    if strcmp(r.Format, 'meld') && r.Compressed
+    if strcmp(r.Format, 'meld') && strcmp(r.Codec, 'bzip2')
         continue
     end
     expected = read_json(fullfile(root, f.get('expected')));

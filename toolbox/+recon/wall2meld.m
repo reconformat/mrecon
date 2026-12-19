@@ -1,4 +1,4 @@
-function wall2meld(wall, path)
+function wall2meld(wall, path, varargin)
 %WALL2MELD  Converts a wall to a meld.
 %   recon.wall2meld(WALL, PATH) writes the wall WALL (a recon.Wall, or anything recon.openWall
 %   reads) to a meld at PATH: the same tables, signals, aliases (stored once, untransformed,
@@ -6,6 +6,9 @@ function wall2meld(wall, path)
 %   keep their stored types: integers stay integers and float 32 stays float 32. An alias whose
 %   signal is missing (5.2.1) or whose transform is invalid is left out, with a
 %   recon:wall2meld:alias warning.
+%
+%   recon.wall2meld(WALL, PATH, 'Compress', true) writes a gzip meld, with the shuffle filter
+%   on float columns unless 'Shuffle', false (see recon.MeldWriter).
 %
 %   See also recon.openWall, recon.MeldWriter.
 
@@ -15,7 +18,9 @@ function wall2meld(wall, path)
 if ~isa(wall, 'recon.Wall')
     wall = recon.openWall(wall);
 end
-m = recon.MeldWriter(path, 'Metadata', given(wall.Metadata));
+opts = recon.internal.writer_options(varargin, {'Compress', 'Shuffle'});
+m = recon.MeldWriter(path, 'Metadata', given(wall.Metadata), 'Compress', opts.Compress, ...
+    'Shuffle', opts.Shuffle);
 tables = cell(1, numel(wall.TableNames));
 raws = cell(1, numel(wall.TableNames));
 for k = 1:numel(wall.TableNames)

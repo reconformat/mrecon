@@ -20,7 +20,14 @@ if nargin < 2
 else
     file = [location f.get('file')];
 end
-if f.get('error', false)
+if f.get('error', false) && f.get('data_only', false)
+    % 7.4, 7.5: the header opens, the data is refused, and so is a dump
+    r = recon.open(file);
+    t = r.table(r.TableNames{1});
+    expect_error(@() t.data(t.Variables{1}), 'recon:data:codec');
+    expect_error(@() recon.dump(file), 'recon:data:codec');
+    return
+elseif f.get('error', false)
     expect_error(@() recon.open(file), 'recon:format:identifier');
     return
 end
@@ -34,8 +41,8 @@ if strcmp(r.Format, 'wall')
         expect_same(r.Corrupt, false);
     end
 end
-if strcmp(r.Format, 'meld') && r.Compressed
-    % D9: names and metadata are readable, data is refused (7.4)
+if strcmp(r.Format, 'meld') && strcmp(r.Codec, 'bzip2')
+    % D9, 7.6: names and metadata are readable, bzip2 data is refused (7.4)
     expected = read_json(fullfile(root, f.get('expected')));
     expect_canonical(strip(expected), canonical(r, false));
     t = r.table(r.TableNames{1});

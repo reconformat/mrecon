@@ -19,18 +19,15 @@ for k = 1:numel(r.TableNames)
         parts{end + 1} = ','; %#ok<AGROW>
     end
     parts = [parts, {json(t.Name), ':{"metadata":', json(t.Metadata), ',"variables":{'}]; %#ok<AGROW>
-    first = true;
-    for j = 1:numel(t.Variables)
-        v = t.Variables{j};
-        if ~t.isAvailable(v)
-            continue
-        end
-        if ~first
+    available = t.Variables(cellfun(@(v) t.isAvailable(v), t.Variables));
+    values = t.columns(available);   % one read (and one gunzip) for the table
+    for j = 1:numel(available)
+        v = available{j};
+        if j > 1
             parts{end + 1} = ','; %#ok<AGROW>
         end
-        first = false;
         parts = [parts, {json(v), ':{"metadata":', json(t.variableMetadata(v)), ...
-            ',"values":', column(t.data(v)), '}'}]; %#ok<AGROW>
+            ',"values":', column(values{j}), '}'}]; %#ok<AGROW>
     end
     parts{end + 1} = '}}'; %#ok<AGROW>
 end

@@ -5,12 +5,13 @@ function tests = test_conformance()
 %TEST_CONFORMANCE  recon-spec's fixtures (tests/fixtures), one case each, read from files.
 %   Each is read with recon.open and compared with its expected.json or checks.json as
 %   recon-spec's tools/compare.py does; truncated walls must say so, error fixtures must be
-%   refused, and the compressed meld must give its header and refuse its data (D9).
+%   refused, the bzip2 meld must give its header and refuse its data (D9, 7.6), gzip melds
+%   are read in full, and the unknown codec's header opens but its data is refused (7.5).
 tests = {@wall_basic, @wall_full, @wall_interleaved, @wall_tolerant, @wall_truncated_entry, ...
     @wall_truncated_length, @wall_empty, @meld_float64, @meld_float32, @meld_compressed, ...
     @meld_types, @meld_unicode, @meld_empty, @meld_jrecon_style, @meld_wide_reservation, ...
     @meld_tolerant, @legacy_pyrecon_py2_meld, @legacy_crecon_wall, @legacy_crecon_broken_wall, ...
-    @error_bad_identifier};
+    @error_bad_identifier, @meld_gzip, @meld_gzip_shuffle, @error_unknown_codec};
 end
 
 function wall_basic()
@@ -91,4 +92,16 @@ end
 
 function error_bad_identifier()
 check_fixture('error-bad-identifier');
+end
+
+function meld_gzip()
+check_fixture('meld-gzip');
+end
+
+function meld_gzip_shuffle()
+check_fixture('meld-gzip-shuffle');
+end
+
+function error_unknown_codec()
+check_fixture('error-unknown-codec');
 end

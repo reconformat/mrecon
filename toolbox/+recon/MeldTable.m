@@ -83,8 +83,10 @@ classdef MeldTable < handle
 
         function values = data(t, variable)
             %DATA  A variable's values, transformed (8.2), as an N-by-1 column.
-            %   Raises recon:data:missing when the data was never written (6.4) and
-            %   recon:data:compressed for a compressed file.
+            %   Raises recon:data:missing when the data was never written (6.4),
+            %   recon:data:compressed for a bzip2 file, recon:data:codec for an unknown codec
+            %   (7.5), recon:data:filter for an unknown filter (7.7) and recon:data:corrupt for
+            %   a gzip block that does not decompress.
             values = columns(t, {variable});
             values = values{1};
         end
@@ -99,16 +101,23 @@ classdef MeldTable < handle
 
         function out = columns(t, variables)
             %COLUMNS  Several variables' values, in the order asked (a 1xN cell).
-            %   Blocks within 16 KiB of each other are read in one request.
+            %   Blocks within 16 KiB of each other are read in one request, and gzip blocks
+            %   are decompressed together: one temporary-folder round trip per call.
             if ischar(variables) || isa(variables, 'string')
                 variables = cellstr(variables);
             end
             n = numel(variables);
+            out = cell(1, n);
+            if n == 0
+                return
+            end
             blocks = zeros(2, n);
+            filters = zeros(1, n);
             for k = 1:n
                 blocks(:, k) = block(t, variables{k}, true);
+                filters(k) = filterOf(t, variables{k});
             end
-            raw = readColumns(t.Reader, blocks);
+            raw = readColumns(t.Reader, blocks, filters);
             out = cell(1, n);
             lengths = zeros(1, n);
             for k = 1:n
@@ -144,6 +153,19 @@ classdef MeldTable < handle
             if isempty(b) && required
                 error('recon:data:missing', ...
                     'The data of %s.%s was never written (6.4)', t.Name, char(variable));
+            end
+        end
+
+        function f = filterOf(t, variable)
+            % 0 no filter, 1 shuffle, -1 a filter this reader cannot undo (7.7)
+            entry = t.Entries{index(t, variable)};
+            value = entry.get('f', []);
+            if isempty(value) && isnumeric(value)
+                f = 0;
+            elseif ischar(value) && strcmp(value, 'shuffle') && stringComp(t.Reader)
+                f = 1;
+            else
+                f = -1;
             end
         end
 
