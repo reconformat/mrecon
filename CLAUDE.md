@@ -64,6 +64,19 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
   unwritten data unless `'AllowMissing', true`. `wall2meld(wall, path)` keeps stored types
   (`WallTable.raw`: int64 stays integer, single stays float 32) and leaves out, with a warning,
   aliases it cannot store. fmeta/tmeta/vmeta (and meld `comp: false`) are always written.
+- Converters (M5): `recon.save(path, data)` → `+internal/collect.m` (data → table structs:
+  name, names, columns, vmeta, tmeta) → MeldWriter or WallWriter (`.wll` or `'Format'`).
+  `collect` turns time series into leaves (name, time or `[]`, columns), groups leaves by
+  `isequal` time (untimed: by length) into tables named NAME or NAME_K, adds `time` first.
+  SimulationOutput: every `who` entry, `tout` as the time of array-format outputs, model info
+  into fmeta. Signal-like objects are anything with a `Values` property (Signal, State, ...);
+  names from `Name`, else BlockPath's last block + `:port`; a timeseries named "unnamed" takes
+  the given name. Structs: "structure with time" (`time` + `signals`), else vector fields by
+  length plus other fields recursively (what `load` gives). vmeta keys `units`, `desc` (as
+  pyrecon's dsres2meld), `block`, `port`. `toTimetable`/`toDataset` pick time by
+  `+internal/time_variable` ("time" any case, "t", else first). Octave tests the struct paths
+  only; timeseries/timetable/table tests skip in Octave, Simulink tests need Simulink (CI's
+  "MATLAB latest on ubuntu-latest" job installs it).
 - `+internal/parse_wall.m`: one loop over runs of equal-length entries (a run is checked at
   once, so a table's rows cost one iteration), then everything vectorised: entries
   whose shape is `{str: [scalars]}` are matched to declared names by comparing key bytes, the

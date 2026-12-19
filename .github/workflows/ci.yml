@@ -27,9 +27,10 @@ jobs:
         # R2022b is the oldest release supported (D11). No macOS: on the free plan its jobs
         # queue for over half an hour and are then cancelled unstarted.
         include:
-          - { os: ubuntu-latest, release: R2022b }
-          - { os: ubuntu-latest, release: latest }
-          - { os: windows-latest, release: latest }
+          # Simulink on one job only (its install is slow): the Simulink tests skip elsewhere.
+          - { os: ubuntu-latest, release: R2022b, products: '' }
+          - { os: ubuntu-latest, release: latest, products: Simulink }
+          - { os: windows-latest, release: latest, products: '' }
     steps:
       - uses: actions/checkout@v7
       - name: Serve the fixtures for the URL tests
@@ -41,6 +42,7 @@ jobs:
       - uses: matlab-actions/setup-matlab@v3
         with:
           release: ${{ matrix.release }}
+          products: ${{ matrix.products }}
       - uses: matlab-actions/run-command@v3
         with:
           command: addpath('tests'); addpath('toolbox'); results = runtests('MreconTests'); disp(results); assertSuccess(results);

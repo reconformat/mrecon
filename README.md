@@ -82,6 +82,27 @@ the signal was declared with `'Float32', true`. A meld's header is written with 
 placeholders and rewritten in place at `close`, so an interrupted file reads as missing data;
 `close` refuses a file with signals never written unless `'AllowMissing', true`.
 
+## Converting MATLAB and Simulink results
+
+```matlab
+out = sim('mymodel');
+recon.save('run.mld', out);            % logsout, yout, xout, To Workspace variables
+recon.save('run.wll', out.logsout);    % a Dataset; .wll writes a wall
+recon.save('data.mld', 'results.mat'); % whatever the .mat file holds
+recon.save('tt.mld', tt);              % timeseries, timetable, table, structs of vectors
+
+r = recon.openMeld('run.mld');
+tt = recon.toTimetable(r.table('logsout'));
+ds = recon.toDataset(r);               % needs Simulink
+```
+
+Signals sampled at the same times share a table, which starts with `time`. Datasets give one
+table per time base (`logsout`, or `logsout_1`, `logsout_2`, ...). Signals are named by element
+name (or block path and port), buses `bus.field`, vector and matrix samples `x[k]` and
+`x[i,j]`. Units go in each variable's metadata as `units`, descriptions as `desc`, block paths
+as `block`; the model, solver and times go in the file metadata. Integer, single and logical
+data keep their types.
+
 ## Lower levels
 
 ```matlab
@@ -137,7 +158,8 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
 - M2 msgpack, byte sources (file, memory, URL with Range requests) and transforms. Done.
 - M3 readers: `recon.openWall`, `recon.openMeld`, `recon.open`; all recon-spec fixtures pass. Done.
 - M4 writers: `recon.WallWriter`, `recon.MeldWriter`, `recon.wall2meld`. Done.
-- M5 MATLAB and Simulink converters, M6 Octave converters, M8 conformance and release.
+- M5 MATLAB and Simulink converters: `recon.save`, `recon.toTimetable`, `recon.toDataset`. Done.
+- M6 Octave converters, M8 conformance and release.
 
 ## Licence
 
