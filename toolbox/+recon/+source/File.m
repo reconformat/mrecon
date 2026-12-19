@@ -41,7 +41,8 @@ classdef File < handle
                 error('recon:source:read', 'Cannot open %s', s.Path);
             end
             closer = onCleanup(@() fclose(fid)); %#ok<NASGU> closes the file on return
-            if offset >= byteCount(s) || fseek(fid, offset, 'bof') ~= 0
+            % fseek past the end succeeds; fread then returns nothing
+            if fseek(fid, offset, 'bof') ~= 0
                 return
             end
             bytes = reshape(fread(fid, n, '*uint8'), 1, []);
@@ -54,11 +55,14 @@ classdef File < handle
 
         function n = byteCount(s)
             %BYTECOUNT  The file's current size in bytes.
-            d = dir(s.Path);
-            if isempty(d)
+            % (dir is slow in Octave: it formats dates)
+            fid = fopen(s.Path, 'r');
+            if fid < 0
                 error('recon:source:notFound', 'No such file: %s', s.Path);
             end
-            n = d(1).bytes;
+            fseek(fid, 0, 'eof');
+            n = ftell(fid);
+            fclose(fid);
         end
     end
 end

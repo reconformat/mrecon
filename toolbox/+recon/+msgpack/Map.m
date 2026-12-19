@@ -110,7 +110,7 @@ classdef Map < handle
                 end
                 return
             end
-            if numel(m.Keys) <= 16 || isempty(key)
+            if numel(m.Keys) <= 20000 || isempty(key)
                 k = find(strcmp(key, m.Keys), 1);
                 if isempty(k)
                     k = 0;

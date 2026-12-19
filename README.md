@@ -22,9 +22,36 @@ Packaged builds come from CI until the first release: the MATLAB toolbox `recon-
 (double-click it, or `matlab.addons.toolbox.installToolbox`) and the Octave package
 `recon-<version>.tar.gz` (`pkg install recon-<version>.tar.gz`, then `pkg load recon`).
 
-## Using it
+## Reading
 
-The readers and writers come in M3 and M4. What is here already:
+```matlab
+w = recon.openWall('results.wll');      % or recon.open, for either format
+t = w.table(w.TableNames{1});
+plot(t.data('time'), t.data('x'))       % N-by-1 columns, transforms applied
+t.Variables                             % signals then aliases
+t.variableMetadata('x')                 % a recon.msgpack.Map
+w.refresh();                            % rows written since, for a wall still being written
+
+m = recon.openMeld('https://example.com/results.mld');   % reads the header only
+t = m.table('results');
+c = t.columns({'time', 'x', 'y'});      % nearby blocks fetched in one Range request
+```
+
+Files are read from a path, an http(s) URL (with `Range` requests where the server honours them;
+a meld is never downloaded whole unless the server ignores Range) or bytes in memory.
+
+`data` returns a column: `double` when every value is a number a double holds exactly (float 32
+widened), `int64` or `uint64` for integers beyond 2^53, `logical` for booleans and a cell array
+otherwise. `numbers` always gives doubles, with nil as NaN.
+
+A wall that ends in an incomplete entry, as one being written does, is read up to its last
+complete entry: `Truncated` is true and a `recon:wall:truncated` warning is given, never an
+error. A meld variable whose data was never written (an interrupted writer) reports
+`isAvailable` false and `data` raises `recon:data:missing`. Compressed melds (bzip2): the header
+(names and metadata) is readable but the data is refused with `recon:data:compressed`, since
+MATLAB and Octave have no bzip2 decoder; convert them with pyrecon or tsrecon.
+
+## Lower levels
 
 ```matlab
 % msgpack, as recon stores everything
@@ -77,7 +104,8 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
 
 - M1 scaffold: the `recon` namespace, tests for MATLAB and Octave, CI, packaging. Done.
 - M2 msgpack, byte sources (file, memory, URL with Range requests) and transforms. Done.
-- M3 readers, M4 writers and wall2meld, M5 MATLAB and Simulink converters, M6 Octave
+- M3 readers: `recon.openWall`, `recon.openMeld`, `recon.open`; all recon-spec fixtures pass. Done.
+- M4 writers and wall2meld, M5 MATLAB and Simulink converters, M6 Octave
   converters, M8 conformance and release.
 
 ## Licence
