@@ -32,6 +32,12 @@ jobs:
           - { os: windows-latest, release: latest }
     steps:
       - uses: actions/checkout@v7
+      - name: Serve the fixtures for the URL tests
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          nohup "$PY" tests/http_server.py tests/fixtures 8765 > http_server.log 2>&1 &
+          echo "RECON_TEST_HTTP=http://127.0.0.1:8765" >> "$GITHUB_ENV"
       - uses: matlab-actions/setup-matlab@v3
         with:
           release: ${{ matrix.release }}
@@ -44,6 +50,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Serve the fixtures for the URL tests
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          nohup "$PY" tests/http_server.py tests/fixtures 8765 > http_server.log 2>&1 &
+          echo "RECON_TEST_HTTP=http://127.0.0.1:8765" >> "$GITHUB_ENV"
       - name: Install Octave
         run: |
           sudo apt-get update
@@ -57,9 +69,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Serve the fixtures for the URL tests
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          nohup "$PY" tests/http_server.py tests/fixtures 8765 > http_server.log 2>&1 &
+          echo "RECON_TEST_HTTP=http://127.0.0.1:8765" >> "$GITHUB_ENV"
       - name: Test
         run: >-
-          docker run --rm --network host -v "$PWD:/w" -w /w/tests
+          docker run --rm --network host -e RECON_TEST_HTTP -v "$PWD:/w" -w /w/tests
           gnuoctave/octave:11.3.0 octave-cli --eval "exit(run_tests() > 0)"
 
   package-matlab:
@@ -67,6 +85,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Serve the fixtures for the URL tests
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          nohup "$PY" tests/http_server.py tests/fixtures 8765 > http_server.log 2>&1 &
+          echo "RECON_TEST_HTTP=http://127.0.0.1:8765" >> "$GITHUB_ENV"
       - uses: matlab-actions/setup-matlab@v3
         with:
           release: latest
@@ -87,6 +111,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Serve the fixtures for the URL tests
+        shell: bash
+        run: |
+          PY=$(command -v python3 || command -v python)
+          nohup "$PY" tests/http_server.py tests/fixtures 8765 > http_server.log 2>&1 &
+          echo "RECON_TEST_HTTP=http://127.0.0.1:8765" >> "$GITHUB_ENV"
       - name: Install Octave
         run: |
           sudo apt-get update
