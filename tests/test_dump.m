@@ -7,7 +7,7 @@ tests = {@dumps_every_fixture, @prints_utf8, @int64_exact, @writes_a_scenario, .
 end
 
 function dumps_every_fixture()
-% recon.dump's JSON, parsed back, is every fixture's expected.json (compressed data and the
+% recon.dump's JSON, parsed back, is every fixture's expected.json (bzip2 data and the
 % fixtures checked by checks.json excepted)
 here = fileparts(mfilename('fullpath'));
 root = fullfile(here, 'fixtures');
@@ -25,7 +25,7 @@ for k = 1:numel(fixtures)
     end
     file = fullfile(root, f.get('file'));
     r = recon.open(file);
-    if strcmp(r.Format, 'meld') && r.Compressed
+    if strcmp(r.Format, 'meld') && strcmp(r.Codec, 'bzip2')
         continue
     end
     expect_canonical(read_json(fullfile(root, f.get('expected'))), parse(recon.dump(file)));

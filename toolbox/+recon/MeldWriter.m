@@ -7,6 +7,14 @@ classdef MeldWriter < handle
     %   length, so no padding and no 4 GiB limit (6.1). An interrupted file reads as missing
     %   data (6.4). Aliases share their signal's block, with their transform (5.3.3).
     %
+    %   recon.MeldWriter(PATH, 'Compress', true) stores every block as a gzip member
+    %   (comp "gzip", CLARIFICATIONS.md 7.1), compressed by the platform's gzip through a
+    %   temporary folder: blocks are kept until 16 MiB are waiting (or close), then compressed
+    %   together and written. Columns of float 64 or float 32 are stored with the shuffle filter
+    %   (7.7), which makes them compress better, unless 'Shuffle', false. The header is
+    %   reserved as if every variable were filtered and rewritten shorter at close, the rest
+    %   zero padding (6.2).
+    %
     %   Example:
     %     m = recon.MeldWriter('run.mld');
     %     t = m.addTable('run');
@@ -33,6 +41,8 @@ classdef MeldWriter < handle
     properties (SetAccess = private)
         Path
         State = 'defining'
+        Codec = 'none'      % 'none', or 'gzip' with 'Compress', true
+        Shuffle = false     % whether float columns are stored with the shuffle filter
     end
 
     properties (Access = private)
@@ -43,13 +53,41 @@ classdef MeldWriter < handle
         Fid = -1
         End = 0
         HeaderLength = 0
+        Places = zeros(2, 0)     % each block's offset and length, NaN until written
+        Pending = cell(1, 0)     % blocks waiting to be compressed
+        PendingIds = zeros(1, 0)
+        PendingBytes = 0
+        FlushBytes = 16 * 2 ^ 20
     end
 
     methods
         function m = MeldWriter(path, varargin)
-            opts = recon.internal.writer_options(varargin, {'Metadata'});
+            opts = recon.internal.writer_options(varargin, {'Metadata', 'Compress', 'Shuffle'});
             m.Path = char(path);
             m.Metadata = recon.internal.check_metadata(opts.Metadata, 'the file');
+            compress = opts.Compress;
+            if ischar(compress) && strcmpi(compress, 'gzip')
+                compress = true;
+            end
+            if isempty(compress) || isequal(compress, false) || ...
+                    (ischar(compress) && strcmpi(compress, 'none'))
+                compress = false;
+            elseif ~isequal(compress, true)
+                error('recon:arguments', 'Compress is true, false, ''gzip'' or ''none''');
+            end
+            if compress
+                m.Codec = 'gzip';
+            end
+            shuffle = opts.Shuffle;
+            if isempty(shuffle)
+                shuffle = compress;
+            elseif ~(isscalar(shuffle) && (islogical(shuffle) || isnumeric(shuffle)))
+                error('recon:arguments', 'Shuffle is true or false');
+            end
+            if shuffle && ~compress
+                error('recon:arguments', 'The shuffle filter needs ''Compress'', true (7.7)');
+            end
+            m.Shuffle = logical(shuffle);
         end
 
         function t = addTable(m, name, varargin)
@@ -76,7 +114,7 @@ classdef MeldWriter < handle
                 error('recon:writer:open', 'Cannot write %s', m.Path);
             end
             m.Fid = fid;
-            h = header(m);
+            h = header(m, true);
             m.HeaderLength = numel(h);
             fwrite(fid, [uint8('recon:meld:v01'), be32(numel(h)), h], 'uint8');
             m.End = 18 + numel(h);
@@ -95,6 +133,16 @@ classdef MeldWriter < handle
             if strcmp(m.State, 'defining')
                 finalize(m);
             end
+            if ~isempty(m.Pending)
+                try
+                    flush(m);
+                catch e
+                    fclose(m.Fid);
+                    m.Fid = -1;
+                    m.State = 'closed';
+                    rethrow(e);
+                end
+            end
             gaps = missing(m);
             m.State = 'closed';
             if ~isempty(gaps) && ~isequal(opts.AllowMissing, true)
@@ -102,14 +150,16 @@ classdef MeldWriter < handle
                 m.Fid = -1;
                 error('recon:writer:missing', 'Never written: %s', strjoin(gaps(1:min(5, end)), ', '));
             end
-            h = header(m);
-            if numel(h) ~= m.HeaderLength
+            h = header(m, false);
+            if numel(h) > m.HeaderLength
                 fclose(m.Fid);
                 m.Fid = -1;
-                error('recon:writer:internal', 'The header changed size');
+                error('recon:writer:internal', 'The header outgrew its reservation');
             end
-            fseek(m.Fid, 18, 'bof');
-            fwrite(m.Fid, h, 'uint8');
+            % A shorter header leaves zero padding before the first block (6.2, 6.3)
+            fseek(m.Fid, 14, 'bof');
+            fwrite(m.Fid, [be32(numel(h)), h, zeros(1, m.HeaderLength - numel(h), 'uint8')], ...
+                'uint8');
             fclose(m.Fid);
             m.Fid = -1;
         end
@@ -137,16 +187,52 @@ classdef MeldWriter < handle
             end
         end
 
-        function location = block(m, bytes)
-            % Writes a data block at the end of the file; returns [offset; length]
-            fseek(m.Fid, m.End, 'bof');
-            fwrite(m.Fid, bytes, 'uint8');
-            location = [m.End; numel(bytes)];
-            m.End = m.End + numel(bytes);
+        function id = block(m, bytes)
+            % Writes a data block at the end of the file, or keeps it to compress; returns its
+            % number (its place is Places(:, id) once written)
+            id = size(m.Places, 2) + 1;
+            m.Places(:, id) = NaN;
+            if strcmp(m.Codec, 'none')
+                put(m, id, bytes);
+                return
+            end
+            m.Pending{end + 1} = bytes;
+            m.PendingIds(end + 1) = id;
+            m.PendingBytes = m.PendingBytes + numel(bytes);
+            if m.PendingBytes >= m.FlushBytes
+                flush(m);
+            end
         end
     end
 
     methods (Access = private)
+        function put(m, id, bytes)
+            fseek(m.Fid, m.End, 'bof');
+            fwrite(m.Fid, bytes, 'uint8');
+            m.Places(:, id) = [m.End; numel(bytes)];
+            m.End = m.End + numel(bytes);
+        end
+
+        function flush(m)
+            % Compresses the waiting blocks together and writes them
+            blocks = recon.internal.gzip_blocks(m.Pending);
+            ids = m.PendingIds;
+            m.Pending = cell(1, 0);
+            m.PendingIds = zeros(1, 0);
+            m.PendingBytes = 0;
+            for k = 1:numel(ids)
+                put(m, ids(k), blocks{k});
+            end
+        end
+
+        function where = placeOf(m, id)
+            if isempty(id) || any(isnan(m.Places(:, id)))
+                where = [];
+            else
+                where = m.Places(:, id);
+            end
+        end
+
         function name = claim(m, name)
             name = recon.internal.check_name(name, 'table or object');
             if any(strcmp(name, m.Names))
@@ -170,8 +256,9 @@ classdef MeldWriter < handle
             end
         end
 
-        function h = header(m)
-            % fmeta, tmeta, vmeta and comp are always written: older readers require them
+        function h = header(m, reserve)
+            % fmeta, tmeta, vmeta and comp are always written: older readers require them.
+            % RESERVE: as long as the header can get (every variable filtered when shuffling)
             mp = @recon.internal.msgpack_header;
             enc = @recon.msgpack.encode;
             parts = {mp('map', 4), enc('fmeta'), recon.internal.metadata_bytes(m.Metadata), ...
@@ -182,18 +269,26 @@ classdef MeldWriter < handle
                 toff = cell(1, numel(names));
                 for j = 1:numel(names)
                     if j <= numel(t.Signals)
-                        where = t.Locations{j};
+                        s = j;
                         text = '';
                     else
                         a = j - numel(t.Signals);
-                        where = t.Locations{strcmp(t.AliasOf{a}, t.Signals)};
+                        s = find(strcmp(t.AliasOf{a}, t.Signals), 1);
                         text = t.AliasTransform{a};
                     end
-                    if isempty(text)
-                        toff{j} = [mp('map', 2), place(where)];
-                    else
-                        toff{j} = [mp('map', 3), place(where), enc('t'), enc(text)];
+                    where = placeOf(m, t.Locations{s});
+                    entry = place(where);
+                    nkeys = 2;
+                    if ~isempty(text)
+                        entry = [entry, enc('t'), enc(text)]; %#ok<AGROW>
+                        nkeys = nkeys + 1;
                     end
+                    % An alias carries its signal's filter, as it shares its block (7.7)
+                    if m.Shuffle && (reserve || t.Filtered(s))
+                        entry = [entry, uint8([161 102 167]), uint8('shuffle')]; %#ok<AGROW>
+                        nkeys = nkeys + 1;
+                    end
+                    toff{j} = [mp('map', nkeys), entry];
                     toff{j} = [enc(names{j}), toff{j}];
                 end
                 parts = [parts, {enc(t.Name), mp('map', 4), enc('vars'), enc(names), ...
@@ -203,10 +298,14 @@ classdef MeldWriter < handle
             parts = [parts, {enc('objs'), mp('map', numel(m.Objects))}];
             for k = 1:numel(m.Objects)
                 o = m.Objects{k};
-                parts = [parts, {enc(o.Name), mp('map', 3), place(o.Location), enc('ometa'), ...
-                    recon.internal.metadata_bytes(o.Metadata)}]; %#ok<AGROW>
+                parts = [parts, {enc(o.Name), mp('map', 3), place(placeOf(m, o.Location)), ...
+                    enc('ometa'), recon.internal.metadata_bytes(o.Metadata)}]; %#ok<AGROW>
             end
-            parts = [parts, {enc('comp'), uint8(194)}];
+            if strcmp(m.Codec, 'gzip')
+                parts = [parts, {enc('comp'), enc('gzip')}];
+            else
+                parts = [parts, {enc('comp'), uint8(194)}];
+            end
             h = [parts{:}];
         end
     end

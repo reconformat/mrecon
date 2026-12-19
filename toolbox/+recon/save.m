@@ -37,6 +37,9 @@ function names = save(path, data, varargin)
 %     'Time'      for a matrix DATA: its time vector (a matrix with a column per sample is
 %                 transposed)
 %     'Names'     for a matrix DATA: the names of its columns
+%     'Compress'  for a meld: true (or 'gzip') to store its blocks as gzip members, with the
+%                 shuffle filter on float columns (see recon.MeldWriter; default false)
+%     'Shuffle'   for a compressed meld: false to leave the shuffle filter out
 %
 %   See also recon.toStruct, recon.toMatrix, recon.toTimetable, recon.toDataset,
 %   recon.MeldWriter, recon.WallWriter.
@@ -44,7 +47,8 @@ function names = save(path, data, varargin)
 % Copyright (c) 2026 CAE Tech Limited
 % SPDX-License-Identifier: MIT
 
-opts = recon.internal.writer_options(varargin, {'Format', 'Name', 'Metadata', 'Time', 'Names'});
+opts = recon.internal.writer_options(varargin, {'Format', 'Name', 'Metadata', 'Time', 'Names', ...
+    'Compress', 'Shuffle'});
 path = char(path);
 name = opts.Name;
 if (ischar(data) || isa(data, 'string')) && isscalar(cellstr(data))
@@ -74,10 +78,13 @@ format = lower(char(format));
 if ~any(strcmp(format, {'meld', 'wall'}))
     error('recon:arguments', 'Format is ''meld'' or ''wall''');
 end
+if strcmp(format, 'wall') && ~(isempty(opts.Compress) || isequal(opts.Compress, false))
+    error('recon:arguments', 'A wall is never compressed (7.3)');
+end
 [tables, fmeta] = recon.internal.collect(data, char(name), opts.Time, opts.Names);
 fmeta = merged(fmeta, opts.Metadata);
 if strcmp(format, 'meld')
-    write_meld(path, tables, fmeta);
+    write_meld(path, tables, fmeta, {'Compress', opts.Compress, 'Shuffle', opts.Shuffle});
 else
     write_wall(path, tables, fmeta);
 end
@@ -106,8 +113,8 @@ else
 end
 end
 
-function write_meld(path, tables, fmeta)
-m = recon.MeldWriter(path, 'Metadata', fmeta);
+function write_meld(path, tables, fmeta, options)
+m = recon.MeldWriter(path, 'Metadata', fmeta, options{:});
 writers = declare(m, tables);
 m.finalize();
 for k = 1:numel(tables)

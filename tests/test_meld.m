@@ -211,7 +211,7 @@ end
 
 function url_with_range()
 base = http_base();
-for name = {'meld-float64', 'meld-types', 'meld-jrecon-style', 'meld-compressed'}
+for name = {'meld-float64', 'meld-types', 'meld-jrecon-style', 'meld-compressed', 'meld-gzip-shuffle'}
     check_fixture(name{1}, [base '/range/']);
 end
 % The header in one request, then one per block

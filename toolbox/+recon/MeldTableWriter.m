@@ -13,6 +13,7 @@ classdef MeldTableWriter < recon.internal.TableDefinition
 
     properties (SetAccess = private, Hidden)
         Locations = cell(1, 0)
+        Filtered = false(1, 0)   % stored with the shuffle filter (7.7)
         Rows = []
     end
 
@@ -25,6 +26,7 @@ classdef MeldTableWriter < recon.internal.TableDefinition
             %ADDSIGNAL  Declares a signal ('Metadata', 'Float32' options).
             t = addSignal@recon.internal.TableDefinition(t, name, varargin{:});
             t.Locations{end + 1} = [];
+            t.Filtered(end + 1) = false;
         end
 
         function write(t, signal, values)
@@ -65,8 +67,15 @@ classdef MeldTableWriter < recon.internal.TableDefinition
                 % one value is still an array (encode writes a scalar as a scalar)
                 bytes = [recon.internal.msgpack_header('array', 1), recon.msgpack.encode(values)];
             end
+            % 7.7: a column of floats, all float 64 or all float 32, as byte planes
+            filtered = t.File.Shuffle && ~iscell(values) && ~isempty(values) && ...
+                (isa(values, 'double') || isa(values, 'single'));
+            if filtered
+                bytes = recon.internal.shuffle(bytes, false);
+            end
             t.Rows = numel(values);
             t.Locations{k} = block(t.File, bytes);
+            t.Filtered(k) = filtered;
         end
     end
 end
