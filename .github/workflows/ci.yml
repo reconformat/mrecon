@@ -8,6 +8,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # release.yml runs the whole of CI and releases the packages it builds
+  workflow_call:
 
 permissions:
   contents: read
@@ -106,6 +108,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: recon-mltbx
+          if-no-files-found: error
           path: build/*.mltbx
 
   package-octave:
@@ -131,4 +134,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: recon-octave
+          if-no-files-found: error
           path: build/*.tar.gz

@@ -1,0 +1,107 @@
+# Copyright (c) 2026 CAE Tech Limited
+# SPDX-License-Identifier: MIT
+
+# Releases: pushing a tag vX.Y.Z, where X.Y.Z is recon.version() (toolbox/+recon/version.m) and
+# CHANGELOG.md has a "## X.Y.Z" section, runs the whole of CI (ci.yml: MATLAB and Octave tests,
+# and the .mltbx and the Octave package built, installed and tested) and then creates the GitHub
+# release vX.Y.Z with recon-X.Y.Z.mltbx, recon-X.Y.Z.tar.gz and their SHA-256 sums, its notes
+# taken from the CHANGELOG section. MATLAB File Exchange picks releases up from GitHub (README,
+# Releasing). On a pull request that touches the release, or run by hand (workflow_dispatch),
+# everything but the release itself runs: a dry run, with the packages kept as artifacts.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+      - tools/package_*.m
+      - toolbox/+recon/version.m
+      - CHANGELOG.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Version, tag and CHANGELOG agree
+        shell: bash
+        run: |
+          version=$(sed -n "s/^v = '\([^']*\)';$/\1/p" toolbox/+recon/version.m)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::cannot read the version from toolbox/+recon/version.m (got '$version')"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match recon.version() $version"
+            exit 1
+          fi
+          awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no notes under \"## $version\""
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Release notes for $version:"
+          cat notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: GitHub release
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Check the packages
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          ls -l
+          for f in "recon-$VERSION.mltbx" "recon-$VERSION.tar.gz"; do
+            [ -s "$f" ] || { echo "::error::$f was not built"; exit 1; }
+          done
+          # The Octave package carries the licence and the metadata the release says
+          tar -xzf "recon-$VERSION.tar.gz" recon/DESCRIPTION recon/COPYING
+          cat recon/DESCRIPTION
+          grep -qx "Version: $VERSION" recon/DESCRIPTION
+          grep -qx 'License: MIT' recon/DESCRIPTION
+          grep -q 'Copyright (c) 2026 CAE Tech Limited' recon/COPYING
+          sha256sum "recon-$VERSION.mltbx" "recon-$VERSION.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "mrecon $VERSION" --notes-file notes.md \
+            "recon-$VERSION.mltbx" "recon-$VERSION.tar.gz" SHA256SUMS
