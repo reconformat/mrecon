@@ -17,7 +17,7 @@ vectorised fast paths; D10 repo `mrecon`, toolbox and Octave package `recon`, fu
 ## Layout
 
 - `toolbox/` is what goes on the path; it holds only `+recon/` (a test checks this).
-  `recon.version()` is the single source of the version (packages read it).
+  `recon.version()` is the single source of the version (packages and release.yml read it).
   `+recon/+internal/` is not public API (`is_octave`).
 - `toolbox/+recon/+msgpack/`: `unpack(bytes, pos)` (one value; arrays are 1xN cells so a
   one-element array stays an array; maps are `Map`; ints `int64`, or `uint64` only above
@@ -203,3 +203,22 @@ MATLAB is covered by CI only.
 (`matlab-actions/setup-matlab@v3`, `run-command@v3`); Octave 8 from Ubuntu 24.04's apt and
 Octave 11 from the `gnuoctave/octave:11.3.0` image; the `.mltbx` and the Octave package built,
 installed and tested, uploaded as artifacts. No macOS (free-plan runners never start).
+`ci.yml` is also `workflow_call`ed by `release.yml`.
+
+## Releasing
+
+`recon.version()` is the version (first release 1.0.0); `CHANGELOG.md` has a `## X.Y.Z` section
+per release (the notes; `## Unreleased` on top collects changes). Bump both on a branch, merge,
+then tag `main` `vX.Y.Z` and push the tag. `.github/workflows/release.yml`: job `version` reads
+`version.m` by sed, fails if the tag is not `v` + it or the CHANGELOG section is empty, uploads
+`notes.md`; job `ci` calls `ci.yml` (all test jobs, both packages built, installed, tested and
+uploaded as artifacts); job `release` downloads them, checks `recon-X.Y.Z.mltbx` and
+`recon-X.Y.Z.tar.gz` exist and the tarball's `DESCRIPTION`/`COPYING`, writes `SHA256SUMS`, and on a
+tag runs `gh release create --verify-tag` (published, not draft, so File Exchange's release sync
+sees it; `contents: write`, the workflow token, no secrets). On a PR touching the release files
+or `workflow_dispatch` it is a dry run (no release). MATLAB File Exchange is set up once by the
+user (MathWorks account) to follow GitHub releases: steps in README, Releasing.
+`tests/test_licence.m` checks LICENSE, the copyright/SPDX header of every `.m` file and
+`tools/recon-*` (within the first 80 lines, so after long help text), and the holder and licence
+in both packaging scripts. Octave `DESCRIPTION`: `Author`/`Maintainer: CAE Tech Limited` (pkg
+needs the field, not an email).

@@ -7,9 +7,18 @@ from local files or over HTTP.
 One implementation in plain M-code serves both MATLAB (R2022b and later) and Octave (8 and
 later), with no compiled code and no Java. Everything is in the `recon` namespace.
 
-**Status:** in development. See [Plan](#plan) for what is done.
+**Status:** 1.0.0, complete and conformant: it passes every recon-spec conformance fixture in
+MATLAB and Octave. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Getting it
+
+Each [GitHub release](https://github.com/reconformat/mrecon/releases) carries both packages:
+
+- MATLAB: `recon-<version>.mltbx`. Double-click it, or run
+  `matlab.addons.toolbox.installToolbox('recon-1.0.0.mltbx')`. Once it is listed on MATLAB
+  File Exchange (see [Releasing](#releasing)), the Add-On Explorer finds it too.
+- Octave: `recon-<version>.tar.gz`. Run `pkg install recon-1.0.0.tar.gz` (or give `pkg install`
+  the release asset's URL), then `pkg load recon`.
 
 From source: clone this repository and put its `toolbox` folder on the path.
 
@@ -18,9 +27,8 @@ addpath('mrecon/toolbox')
 recon.version()
 ```
 
-Packaged builds come from CI until the first release: the MATLAB toolbox `recon-<version>.mltbx`
-(double-click it, or `matlab.addons.toolbox.installToolbox`) and the Octave package
-`recon-<version>.tar.gz` (`pkg install recon-<version>.tar.gz`, then `pkg load recon`).
+No runtime dependencies beyond MATLAB R2022b or Octave 8: reading and writing gzip melds uses
+the `gzip`/`gunzip` functions both already have.
 
 ## Reading
 
@@ -192,6 +200,45 @@ python tests/http_server.py tests/fixtures 8765 &
 RECON_TEST_HTTP=http://127.0.0.1:8765 octave-cli --eval "cd tests; run_tests()"
 ```
 
+## Releasing
+
+`recon.version()` (`toolbox/+recon/version.m`) is the version; both packages read it.
+
+1. On a branch: set the version in `toolbox/+recon/version.m`, and in `CHANGELOG.md` move the
+   "Unreleased" entries under a `## X.Y.Z` heading. The release notes come from that section.
+   Merge it into `main` once CI is green (the Release workflow's dry run runs on that PR too).
+2. Tag `main` and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` checks that the tag is `v` + `recon.version()` and that the
+   CHANGELOG has the section, runs the whole of CI (every MATLAB and Octave test job, and both
+   packages built, installed and tested), then creates the GitHub release with
+   `recon-X.Y.Z.mltbx`, `recon-X.Y.Z.tar.gz` and `SHA256SUMS`. It needs no secrets: the
+   workflow's own token creates the release.
+
+Run the workflow by hand (Actions, Release, "Run workflow") for a dry run: everything but the
+release, with the packages kept as the run's artifacts.
+
+### MATLAB File Exchange
+
+File Exchange can follow this repository's GitHub releases, so it needs setting up once, by
+someone with a MathWorks account:
+
+1. Sign in at <https://www.mathworks.com/matlabcentral/fileexchange/> and choose "Publish your
+   code" (or "Upload a File").
+2. Choose GitHub as the source, authorise MathWorks to read the reconformat organisation's
+   public repositories if asked, and pick `reconformat/mrecon`.
+3. Choose to publish from **GitHub releases** (not the default branch), so each new release
+   becomes a new File Exchange version. File Exchange uses the `.mltbx` attached to the release
+   when there is one, which is what users then install from the Add-On Explorer.
+4. Fill in the listing: title "recon", the summary and description from
+   `tools/package_toolbox.m`, the MIT licence (File Exchange reads `LICENSE`), tags such as
+   simulation, results, msgpack, Simulink, and MATLAB R2022b or later on all platforms.
+5. Submit. Later releases appear on File Exchange by themselves once the tag's release is
+   published.
+
+Optionally, the Octave package can be listed in the Octave Packages index
+(<https://gnu-octave.github.io/packages/>) by a pull request adding a `recon` entry with the
+release's tarball URL and SHA-256 to the `gnu-octave/packages` repository.
+
 ## Plan
 
 This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
@@ -204,7 +251,7 @@ This is phase M of the recon modernisation plan (decisions D7, D10 and D11):
 - M6 Octave converters: matrices and `.mat` files through `recon.save`, `recon.toStruct`,
   `recon.toMatrix`. Done.
 - M8 conformance and release: `recon.dump` and `tools/recon-dump`, `tools/recon-write` for
-  recon-spec's read/write matrix (S3). Release still to do.
+  recon-spec's read/write matrix (S3); the release workflow and 1.0.0. Done.
 - M9 gzip (S4): `comp: "gzip"` read and written, the shuffle filter, unknown codecs and
   filters refused (CLARIFICATIONS.md 7). Done.
 
